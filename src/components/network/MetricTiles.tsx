@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Info } from 'lucide-react';
 import type { NetworkSnapshot } from '../../modules/network-status/roundStore';
 import { formatInteger, formatRate, formatSeconds, formatShare } from '../../modules/network-status/format';
+import type { FeedSource } from '../../modules/network-status/types';
 import type { NetworkPalette } from './palette';
 
 interface Tile {
@@ -16,26 +17,31 @@ interface Tile {
   readonly wide?: boolean;
 }
 
-export function MetricTiles({ snapshot, palette }: { snapshot: NetworkSnapshot; palette: NetworkPalette }) {
+export function MetricTiles({ snapshot, palette, source }: { snapshot: NetworkSnapshot; palette: NetworkPalette; source: FeedSource | null }) {
   const { metrics, quorum, roundsSinceOpen } = snapshot;
   const recent = snapshot.session.slice(-90);
   const signed = metrics.rootsSignedLatest;
   const { commitments } = snapshot;
   const total = commitments?.total ?? null;
 
+  function commitmentsSub(): string {
+    if (total !== null) return 'all shards';
+    // Every shard answered yet no total came (or the gateway tracks none): "k of k report" would contradict the dash.
+    if (commitments && commitments.shardsReporting < commitments.shardCount) {
+      return `${commitments.shardsReporting} of ${commitments.shardCount} shards report a count`;
+    }
+    if (commitments) return 'not reported by this gateway';
+    return source === null ? 'waiting for the gateway' : 'not reported by this gateway';
+  }
+
   const tiles: Tile[] = [
     {
       label: 'Commitments',
       value: total === null ? '—' : formatInteger(total),
       unit: 'since genesis',
-      sub:
-        total !== null
-          ? 'all shards'
-          : commitments
-            ? `${commitments.shardsReporting} of ${commitments.shardCount} shards report a count`
-            : 'not reported by this gateway',
+      sub: commitmentsSub(),
       definition:
-        'Distinct states certified on every shard since the network started. A repeated or conflicting request adds nothing. Reported by the gateway: unicity certificates do not commit to a count, so unlike the blocks it is not verified here.',
+        'Distinct states certified on every shard since the network started. A repeated or conflicting request adds nothing. Reported by the gateway: unicity certificates do not commit to a count, so unlike a block you open, it cannot be checked here.',
       wide: true,
     },
     {

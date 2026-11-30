@@ -142,7 +142,7 @@ function NetworkView(props: {
       </section>
 
       <section className="mt-3">
-        <MetricTiles snapshot={snapshot} palette={palette} />
+        <MetricTiles snapshot={snapshot} palette={palette} source={source} />
       </section>
 
       <section className="mt-3 grid lg:grid-cols-2 gap-3">
@@ -333,7 +333,7 @@ function HowItWorks({ gatewayUrl, source }: { gatewayUrl: string; source: FeedSo
       <h2 className="sm:col-span-2 text-[11px] font-mono uppercase tracking-wider text-neutral-600 dark:text-white/55">How this page works</h2>
       <p>
         Everything here is read live from the public gateway at {hostOf(gatewayUrl)}
-        {source === 'status-endpoint' ? ', from its cached status feed' : ', one request per shard per second while this tab is visible'}. Nothing is stored; history starts when you open the page.
+        {source === 'status-endpoint' ? ', from its cached status feed' : ', one request per shard per second while this tab is visible'}. Nothing is stored; history starts when you open the page, except the Commitments total since genesis, which the gateway reports.
       </p>
       <p>
         The live view reads root signatures from each block’s unicity certificate without checking them. Open a block to verify its certificate, and each
