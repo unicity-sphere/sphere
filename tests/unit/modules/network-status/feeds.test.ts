@@ -322,4 +322,69 @@ describe('startNetworkFeed', () => {
     expect(sources).toEqual(['status-endpoint', 'polling']);
     feed.stop();
   });
+
+  const withTotal = (total: number, index = 100): NetworkStatusPayload => ({
+    generatedAt: 1,
+    pollIntervalMs: 1000,
+    staleAfterMs: 15000,
+    commitments: { total, shardsReporting: 2, shardCount: 2 },
+    shards: [{ shardId: '0', status: 'ok', rounds: [block('0', index)] }, { shardId: '1', status: 'ok', rounds: [block('1', index)] }],
+  });
+
+  it('starts from no commitments when the page resumes on the same store and the endpoint answers 404', async () => {
+    const gateway = new FakeGateway();
+    gateway.status = withTotal(12);
+    const store = new RoundStore();
+    const first = startNetworkFeed(gateway, store, { initialBackfill: 0 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getSnapshot().commitments?.total).toBe(12);
+    first.stop();
+    gateway.status = null;
+    const second = startNetworkFeed(gateway, store, { initialBackfill: 0 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getSnapshot().commitments).toBeNull();
+    second.stop();
+  });
+
+  it('starts from no commitments when the page resumes on the same store and the probe fails', async () => {
+    const gateway = new FakeGateway();
+    gateway.status = withTotal(12);
+    const store = new RoundStore();
+    const first = startNetworkFeed(gateway, store, { initialBackfill: 0 });
+    await vi.advanceTimersByTimeAsync(0);
+    first.stop();
+    gateway.getNetworkStatus = async () => {
+      throw new GatewayError('timeout', 'timed out');
+    };
+    const second = startNetworkFeed(gateway, store, { initialBackfill: 0 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getSnapshot().commitments).toBeNull();
+    second.stop();
+  });
+
+  it('a chain reset seen by the polling feed leaves no commitments from the old chain', async () => {
+    const gateway = new FakeGateway();
+    gateway.heights = new Map([['0', 500]]);
+    const store = new RoundStore();
+    store.setCommitments({ total: 100, shardsReporting: 1, shardCount: 1 });
+    const feed = startPollingFeed(gateway, store, { initialBackfill: 0 });
+    await vi.advanceTimersByTimeAsync(0);
+    gateway.heights.set('0', 3);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(store.getSnapshot().commitments).toBeNull();
+    feed.stop();
+  });
+
+  it('shows the new chain total after a reset, even though it is lower than the old one', async () => {
+    const gateway = new FakeGateway();
+    gateway.status = withTotal(100, 500);
+    const store = new RoundStore();
+    const feed = startNetworkFeed(gateway, store, { initialBackfill: 0 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getSnapshot().commitments?.total).toBe(100);
+    gateway.status = withTotal(3, 3);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(store.getSnapshot().commitments?.total).toBe(3);
+    feed.stop();
+  });
 });

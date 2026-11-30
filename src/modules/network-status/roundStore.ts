@@ -451,6 +451,7 @@ export class RoundStore {
     this.aggregatorClock = new ClockEstimator();
     this.roundsSinceOpen = 0;
     this.lastShownTotal = null;
+    this.commitments = null;
     this.chainGeneration++;
     this.changed();
   }

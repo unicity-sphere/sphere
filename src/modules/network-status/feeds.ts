@@ -67,6 +67,8 @@ export function startNetworkFeed(client: GatewayClient, store: RoundStore, optio
     }
     if (stopped) return;
     const poll = () => {
+      // Direct polling reads blocks, which carry no total: never leave one up from an earlier feed.
+      store.setCommitments(null);
       options.onSource?.('polling');
       inner = startPollingFeed(client, store, options);
     };
@@ -225,9 +227,7 @@ export function startStatusEndpointFeed(
   let lastSuccess = options.skipFirst ? Date.now() : null;
   let failures = 0;
 
-  /** The page is about to read blocks directly, which carry no total: do not leave the last one up. */
   function giveUp(): void {
-    store.setCommitments(null);
     options.onGiveUp?.();
   }
 
