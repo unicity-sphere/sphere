@@ -1,5 +1,6 @@
 import { ClockEstimator } from './clock';
 import type { RoundSummary } from './types';
+import type { NetworkCommitments } from './gatewayClient';
 
 /**
  * The page's single source of truth: every shard block seen, the poll health of
@@ -94,6 +95,8 @@ export interface NetworkSnapshot {
   readonly roundsSinceOpen: number;
   /** Why the feed cannot read the gateway right now, if it cannot. */
   readonly feedError: string | null;
+  /** The gateway's network-wide total since genesis; never shown going down. `null` when the feed carries none. */
+  readonly commitments: NetworkCommitments | null;
 }
 
 export interface RoundStoreOptions {
@@ -161,6 +164,9 @@ export class RoundStore {
   private feedError: string | null = null;
   private pausedAt: number | null = null;
   private chainGeneration = 0;
+  private commitments: NetworkCommitments | null = null;
+  /** The last non-null total shown; forgotten on a network reset. */
+  private lastShownTotal: number | null = null;
 
   private version = 0;
   private cached: NetworkSnapshot | null = null;
@@ -287,6 +293,25 @@ export class RoundStore {
     this.changed();
   }
 
+  /**
+   * Hold the gateway's commitments total. A total below the last one shown is
+   * ignored (the counts around it still update); `null` clears it.
+   */
+  setCommitments(next: NetworkCommitments | null): void {
+    let stored = next;
+    if (next && next.total !== null) {
+      if (this.lastShownTotal !== null && this.lastShownTotal > next.total) stored = { ...next, total: this.lastShownTotal };
+      else this.lastShownTotal = next.total;
+    }
+    const prev = this.commitments;
+    const same =
+      prev === stored ||
+      (prev !== null && stored !== null && prev.total === stored.total && prev.shardsReporting === stored.shardsReporting && prev.shardCount === stored.shardCount);
+    if (same) return;
+    this.commitments = stored;
+    this.changed();
+  }
+
   /** Re-derive the time-dependent fields (ages, staleness). */
   tick(): void {
     this.changed();
@@ -368,6 +393,7 @@ export class RoundStore {
       session: this.sessionPoints(),
       roundsSinceOpen: this.roundsSinceOpen,
       feedError: this.feedError,
+      commitments: this.commitments,
     };
   }
 
@@ -424,6 +450,7 @@ export class RoundStore {
     this.shardsWithSeal.clear();
     this.aggregatorClock = new ClockEstimator();
     this.roundsSinceOpen = 0;
+    this.lastShownTotal = null;
     this.chainGeneration++;
     this.changed();
   }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createGatewayClient, GatewayError, parseShards } from '@/modules/network-status/gatewayClient';
+import { createGatewayClient, GatewayError, parseNetworkStatus, parseShards } from '@/modules/network-status/gatewayClient';
 import liveBlock from './fixtures/get_block_testnet2.json';
 import notFound from './fixtures/get_block_not_found.json';
 import inspectBlock from './fixtures/inspect_block_testnet2.json';
@@ -175,5 +175,31 @@ describe('block inspector calls', () => {
 
     const odd = fakeFetch(() => ({ body: { jsonrpc: '2.0', result: { proof: 'zz' }, id: 1 } }));
     await expect(createGatewayClient('https://g', odd.impl).getInclusionProof('0feb78')).rejects.toMatchObject({ kind: 'malformed' });
+  });
+});
+
+describe('parseNetworkStatus commitments', () => {
+  const body = (commitments?: unknown) => ({ version: 1, shards: [], ...(commitments === undefined ? {} : { commitments }) });
+
+  it('reads the total and the shard counts', () => {
+    expect(parseNetworkStatus(body({ total: '12', shardsReporting: 2, shardCount: 2 })).commitments).toEqual({ total: 12, shardsReporting: 2, shardCount: 2 });
+  });
+
+  it('keeps a null total null', () => {
+    expect(parseNetworkStatus(body({ total: null, shardsReporting: 1, shardCount: 2 })).commitments).toEqual({ total: null, shardsReporting: 1, shardCount: 2 });
+  });
+
+  it('treats a total that is not a safe non-negative integer as null', () => {
+    expect(parseNetworkStatus(body({ total: '9007199254740993', shardsReporting: 2, shardCount: 2 })).commitments?.total).toBeNull();
+    expect(parseNetworkStatus(body({ total: '-1', shardsReporting: 2, shardCount: 2 })).commitments?.total).toBeNull();
+  });
+
+  it('gives null when commitments is missing or not an object', () => {
+    expect(parseNetworkStatus(body()).commitments).toBeNull();
+    expect(parseNetworkStatus(body('x')).commitments).toBeNull();
+  });
+
+  it('reads missing counts as 0', () => {
+    expect(parseNetworkStatus(body({ total: '5' })).commitments).toEqual({ total: 5, shardsReporting: 0, shardCount: 0 });
   });
 });

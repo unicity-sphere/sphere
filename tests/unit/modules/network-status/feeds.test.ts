@@ -197,6 +197,7 @@ describe('startNetworkFeed', () => {
       generatedAt: 1,
       pollIntervalMs: 1000,
       staleAfterMs: 15000,
+      commitments: null,
       shards: [
         { shardId: '0', status: 'ok', rounds: [block('0', 100), block('0', 99)] },
         { shardId: '1', status: 'unreachable', rounds: [] },
@@ -223,6 +224,7 @@ describe('startNetworkFeed', () => {
       generatedAt: 1,
       pollIntervalMs: 1000,
       staleAfterMs: 15000,
+      commitments: null,
       shards: [
         { shardId: '0', status: 'unknown', rounds: [] },
         { shardId: '1', status: 'unknown', rounds: [] },
@@ -243,6 +245,7 @@ describe('startNetworkFeed', () => {
       generatedAt: 1,
       pollIntervalMs: 1000,
       staleAfterMs: 15000,
+      commitments: null,
       shards: [
         { shardId: '0', status: 'ok', rounds: [block('0', 100)] },
         { shardId: '1', status: 'ok', rounds: [block('1', 100)] },
@@ -260,12 +263,50 @@ describe('startNetworkFeed', () => {
     feed.stop();
   });
 
+  it('hands the endpoint commitments to the store', async () => {
+    const gateway = new FakeGateway();
+    gateway.status = {
+      generatedAt: 1,
+      pollIntervalMs: 1000,
+      staleAfterMs: 15000,
+      commitments: { total: 12, shardsReporting: 2, shardCount: 2 },
+      shards: [{ shardId: '0', status: 'ok', rounds: [block('0', 100)] }],
+    };
+    const store = new RoundStore();
+    const feed = startNetworkFeed(gateway, store);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getSnapshot().commitments).toEqual({ total: 12, shardsReporting: 2, shardCount: 2 });
+    feed.stop();
+  });
+
+  it('drops the commitments when the endpoint feed gives up and the page reads blocks directly', async () => {
+    const gateway = new FakeGateway();
+    gateway.status = {
+      generatedAt: 1,
+      pollIntervalMs: 1000,
+      staleAfterMs: 15000,
+      commitments: { total: 12, shardsReporting: 2, shardCount: 2 },
+      shards: [{ shardId: '0', status: 'ok', rounds: [block('0', 100)] }, { shardId: '1', status: 'ok', rounds: [block('1', 100)] }],
+    };
+    const store = new RoundStore();
+    const sources: string[] = [];
+    const feed = startNetworkFeed(gateway, store, { initialBackfill: 0, onSource: (s) => sources.push(s) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getSnapshot().commitments?.total).toBe(12);
+    gateway.status = null;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sources).toEqual(['status-endpoint', 'polling']);
+    expect(store.getSnapshot().commitments).toBeNull();
+    feed.stop();
+  });
+
   it('switches to polling after the endpoint keeps failing', async () => {
     const gateway = new FakeGateway();
     gateway.status = {
       generatedAt: 1,
       pollIntervalMs: 1000,
       staleAfterMs: 15000,
+      commitments: null,
       shards: [{ shardId: '0', status: 'ok', rounds: [block('0', 100)] }, { shardId: '1', status: 'ok', rounds: [block('1', 100)] }],
     };
     const store = new RoundStore();
