@@ -1,20 +1,20 @@
 import { describe, it, expect } from 'vitest';
 import { render, fireEvent, screen } from '@testing-library/react';
-import { MetricTiles } from '@/components/network/MetricTiles';
+import { MetricTiles, type TileGroup } from '@/components/network/MetricTiles';
 import { useNetworkPalette } from '@/components/network/palette';
 import { RoundStore } from '@/modules/network-status/roundStore';
 import type { NetworkCommitments } from '@/modules/network-status/gatewayClient';
 import type { FeedSource } from '@/modules/network-status/types';
 
-function Harness({ commitments, source }: { commitments: NetworkCommitments | null; source: FeedSource | null }) {
+function Harness({ commitments, source, group }: { commitments: NetworkCommitments | null; source: FeedSource | null; group: TileGroup }) {
   const palette = useNetworkPalette();
   const store = new RoundStore({ now: () => 5_000 });
   store.setCommitments(commitments);
-  return <MetricTiles snapshot={store.getSnapshot()} palette={palette} source={source} />;
+  return <MetricTiles snapshot={store.getSnapshot()} palette={palette} source={source} group={group} />;
 }
 
-function renderTiles(commitments: NetworkCommitments | null, source: FeedSource | null = 'status-endpoint') {
-  const { container } = render(<Harness commitments={commitments} source={source} />);
+function renderTiles(commitments: NetworkCommitments | null, source: FeedSource | null = 'status-endpoint', group: TileGroup = 'headline') {
+  const { container } = render(<Harness commitments={commitments} source={source} group={group} />);
   const grid = container.firstElementChild as HTMLElement;
   const cards = Array.from(grid.children) as HTMLElement[];
   return { grid, cards };
@@ -69,16 +69,23 @@ describe('MetricTiles Commitments tile', () => {
       'Distinct states certified on every shard since the network started. A repeated or conflicting request adds nothing. Reported by the gateway: unicity certificates do not commit to a count, so unlike a block you open, it cannot be checked here.',
     );
   });
+});
 
-  it('lays out in a 2/4 grid', () => {
-    const { grid } = renderTiles(null);
+describe('MetricTiles groups', () => {
+  it('puts Commitments, Round time and Throughput in the headline group', () => {
+    const { cards } = renderTiles(null, 'status-endpoint', 'headline');
+    expect(cards.map(labelOf)).toEqual(['Commitments', 'Round time', 'Throughput']);
+  });
+
+  it('puts the other four tiles in the detail group', () => {
+    const { cards } = renderTiles(null, 'status-endpoint', 'detail');
+    expect(cards.map(labelOf)).toEqual(['Activity', 'Shards', 'Consensus', 'Rounds certified']);
+  });
+
+  it.each(['headline', 'detail'] as const)('lays the %s group out in a 2/4 grid', (group) => {
+    const { grid } = renderTiles(null, 'status-endpoint', group);
     expect(grid.className).toContain('grid-cols-2');
     expect(grid.className).toContain('lg:grid-cols-4');
     expect(grid.className).not.toContain('lg:grid-cols-3');
-  });
-
-  it('keeps the six existing tiles after it', () => {
-    const { cards } = renderTiles(null);
-    expect(cards.map(labelOf)).toEqual(['Commitments', 'Round time', 'Throughput', 'Activity', 'Shards', 'Consensus', 'Rounds certified']);
   });
 });

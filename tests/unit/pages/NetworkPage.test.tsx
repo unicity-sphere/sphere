@@ -82,6 +82,25 @@ describe('NetworkPage', () => {
     expect(screen.getByRole('img', { name: /4 of 4 roots signed root round 24790909/ })).toBeTruthy();
   });
 
+  it('shows the headline tiles above the certified rounds and the other tiles below them', async () => {
+    vi.stubGlobal('fetch', gatewayFetch().impl);
+    render(
+      <MemoryRouter initialEntries={['/network']}>
+        <NetworkPage />
+      </MemoryRouter>,
+    );
+    const rounds = await screen.findByRole('heading', { name: 'Certified rounds' });
+    const isBefore = (a: Node, b: Node) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+    // The tile is the first "Commitments" on the page: the session chart and the rounds table come later.
+    expect(isBefore(screen.getAllByText('Commitments')[0]!, rounds)).toBe(true);
+    expect(isBefore(screen.getByText('Round time', { selector: 'span' }), rounds)).toBe(true);
+    expect(isBefore(screen.getByText('Throughput'), rounds)).toBe(true);
+    for (const label of ['Activity', 'Rounds certified']) {
+      expect(isBefore(rounds, screen.getByText(label))).toBe(true);
+    }
+  });
+
   it('says it cannot read the gateway, and keeps retrying, when the gateway is down', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
     render(

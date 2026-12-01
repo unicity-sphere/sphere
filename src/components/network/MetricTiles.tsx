@@ -6,7 +6,11 @@ import { formatInteger, formatRate, formatSeconds, formatShare } from '../../mod
 import type { FeedSource } from '../../modules/network-status/types';
 import type { NetworkPalette } from './palette';
 
+/** The headline tiles sit above the certified rounds; the detail tiles sit below them. */
+export type TileGroup = 'headline' | 'detail';
+
 interface Tile {
+  readonly group: TileGroup;
   readonly label: string;
   readonly value: string;
   readonly unit: string;
@@ -17,7 +21,17 @@ interface Tile {
   readonly wide?: boolean;
 }
 
-export function MetricTiles({ snapshot, palette, source }: { snapshot: NetworkSnapshot; palette: NetworkPalette; source: FeedSource | null }) {
+export function MetricTiles({
+  snapshot,
+  palette,
+  source,
+  group,
+}: {
+  snapshot: NetworkSnapshot;
+  palette: NetworkPalette;
+  source: FeedSource | null;
+  group: TileGroup;
+}) {
   const { metrics, quorum, roundsSinceOpen } = snapshot;
   const recent = snapshot.session.slice(-90);
   const signed = metrics.rootsSignedLatest;
@@ -36,6 +50,7 @@ export function MetricTiles({ snapshot, palette, source }: { snapshot: NetworkSn
 
   const tiles: Tile[] = [
     {
+      group: 'headline',
       label: 'Commitments',
       value: total === null ? '—' : formatInteger(total),
       unit: 'since genesis',
@@ -45,6 +60,7 @@ export function MetricTiles({ snapshot, palette, source }: { snapshot: NetworkSn
       wide: true,
     },
     {
+      group: 'headline',
       label: 'Round time',
       value: formatSeconds(metrics.roundTimeMs),
       unit: 's',
@@ -54,6 +70,7 @@ export function MetricTiles({ snapshot, palette, source }: { snapshot: NetworkSn
       spark: recent.map((p) => p.roundTimeMs).filter((v): v is number => v !== null),
     },
     {
+      group: 'headline',
       label: 'Throughput',
       value: formatRate(metrics.commitmentsPerSecond),
       unit: 'commitments/s',
@@ -62,6 +79,7 @@ export function MetricTiles({ snapshot, palette, source }: { snapshot: NetworkSn
       spark: recent.map((p) => p.commitments),
     },
     {
+      group: 'detail',
       label: 'Activity',
       value: formatShare(metrics.nonEmptyShare),
       unit: '% of blocks',
@@ -69,6 +87,7 @@ export function MetricTiles({ snapshot, palette, source }: { snapshot: NetworkSn
       definition: 'Share of shard blocks in the last 60 s that carry at least one commitment. An empty block still certifies the shard’s state.',
     },
     {
+      group: 'detail',
       label: 'Shards',
       value: metrics.shardsTotal ? `${metrics.shardsOk}/${metrics.shardsTotal}` : '—',
       unit: 'healthy',
@@ -78,6 +97,7 @@ export function MetricTiles({ snapshot, palette, source }: { snapshot: NetworkSn
       tone: metrics.shardsTotal === 0 ? undefined : metrics.shardsOk === metrics.shardsTotal ? 'good' : metrics.shardsOk === 0 ? 'bad' : 'warn',
     },
     {
+      group: 'detail',
       label: 'Consensus',
       value: signed === null ? '—' : `${signed}/${metrics.rootsKnown}`,
       unit: 'roots signed',
@@ -87,6 +107,7 @@ export function MetricTiles({ snapshot, palette, source }: { snapshot: NetworkSn
       tone: signed === null ? undefined : signed === metrics.rootsKnown ? 'good' : quorum !== null && signed >= quorum ? 'warn' : 'bad',
     },
     {
+      group: 'detail',
       label: 'Rounds certified',
       value: formatInteger(roundsSinceOpen),
       unit: 'since you opened',
@@ -98,9 +119,11 @@ export function MetricTiles({ snapshot, palette, source }: { snapshot: NetworkSn
 
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      {tiles.map((tile) => (
-        <TileCard key={tile.label} tile={tile} palette={palette} />
-      ))}
+      {tiles
+        .filter((tile) => tile.group === group)
+        .map((tile) => (
+          <TileCard key={tile.label} tile={tile} palette={palette} />
+        ))}
     </div>
   );
 }

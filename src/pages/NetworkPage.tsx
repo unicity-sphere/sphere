@@ -121,7 +121,11 @@ function NetworkView(props: {
         reducedMotion={reducedMotion}
       />
 
-      <section className="mt-6 rounded-3xl border border-neutral-200 dark:border-white/[0.07] bg-white/80 dark:bg-black/45 backdrop-blur-md p-4 sm:p-6">
+      <section className="mt-6">
+        <MetricTiles snapshot={snapshot} palette={palette} source={source} group="headline" />
+      </section>
+
+      <section className="mt-3 rounded-3xl border border-neutral-200 dark:border-white/[0.07] bg-white/80 dark:bg-black/45 backdrop-blur-md p-4 sm:p-6">
         <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
           <div className="max-w-xl">
             <h2 className="text-lg font-semibold">Certified rounds</h2>
@@ -142,7 +146,7 @@ function NetworkView(props: {
       </section>
 
       <section className="mt-3">
-        <MetricTiles snapshot={snapshot} palette={palette} source={source} />
+        <MetricTiles snapshot={snapshot} palette={palette} source={source} group="detail" />
       </section>
 
       <section className="mt-3 grid lg:grid-cols-2 gap-3">
