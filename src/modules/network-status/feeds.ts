@@ -67,6 +67,8 @@ export function startNetworkFeed(client: GatewayClient, store: RoundStore, optio
     }
     if (stopped) return;
     const poll = () => {
+      // Direct polling reads blocks, which carry no total: never leave one up from an earlier feed.
+      store.setCommitments(null);
       options.onSource?.('polling');
       inner = startPollingFeed(client, store, options);
     };
@@ -225,6 +227,10 @@ export function startStatusEndpointFeed(
   let lastSuccess = options.skipFirst ? Date.now() : null;
   let failures = 0;
 
+  function giveUp(): void {
+    options.onGiveUp?.();
+  }
+
   async function tick(): Promise<void> {
     // Ask for enough rounds to cover the time since the last answer.
     const recent =
@@ -234,7 +240,7 @@ export function startStatusEndpointFeed(
       if (stopped) return;
       if (!payload) {
         // No longer served (e.g. the gateway was rolled back): say nothing about the shards.
-        if (options.onGiveUp) return options.onGiveUp();
+        if (options.onGiveUp) return giveUp();
         throw new GatewayError('http', '/network/status is no longer served');
       }
       applyStatusPayload(store, payload);
@@ -244,7 +250,7 @@ export function startStatusEndpointFeed(
     } catch (error) {
       if (stopped) return;
       failures++;
-      if (options.onGiveUp && failures >= ENDPOINT_FAILURES_BEFORE_FALLBACK) return options.onGiveUp();
+      if (options.onGiveUp && failures >= ENDPOINT_FAILURES_BEFORE_FALLBACK) return giveUp();
       const message = describe(error);
       store.setFeedError(message);
       for (const shard of store.getSnapshot().shards) store.recordFailure(shard.shardId, message);
@@ -284,6 +290,8 @@ function applyStatusPayload(store: RoundStore, payload: NetworkStatusPayload): v
     if (newest && isReset(newest.index, store.latestIndex(shard.shardId))) store.resetNetwork();
     store.ingest(shard.rounds);
   }
+  // After the reset check above, so a wiped chain's lower total is not held back.
+  store.setCommitments(payload.commitments);
 }
 
 function describe(error: unknown): string {

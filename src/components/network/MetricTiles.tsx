@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Info } from 'lucide-react';
 import type { NetworkSnapshot } from '../../modules/network-status/roundStore';
 import { formatInteger, formatRate, formatSeconds, formatShare } from '../../modules/network-status/format';
+import type { FeedSource } from '../../modules/network-status/types';
 import type { NetworkPalette } from './palette';
 
 interface Tile {
@@ -13,14 +14,36 @@ interface Tile {
   readonly definition: string;
   readonly tone?: 'good' | 'warn' | 'bad';
   readonly spark?: readonly number[];
+  readonly wide?: boolean;
 }
 
-export function MetricTiles({ snapshot, palette }: { snapshot: NetworkSnapshot; palette: NetworkPalette }) {
+export function MetricTiles({ snapshot, palette, source }: { snapshot: NetworkSnapshot; palette: NetworkPalette; source: FeedSource | null }) {
   const { metrics, quorum, roundsSinceOpen } = snapshot;
   const recent = snapshot.session.slice(-90);
   const signed = metrics.rootsSignedLatest;
+  const { commitments } = snapshot;
+  const total = commitments?.total ?? null;
+
+  function commitmentsSub(): string {
+    if (total !== null) return 'all shards';
+    // Every shard answered yet no total came (or the gateway tracks none): "k of k report" would contradict the dash.
+    if (commitments && commitments.shardsReporting < commitments.shardCount) {
+      return `${commitments.shardsReporting} of ${commitments.shardCount} shards report a count`;
+    }
+    if (commitments) return 'not reported by this gateway';
+    return source === null ? 'waiting for the gateway' : 'not reported by this gateway';
+  }
 
   const tiles: Tile[] = [
+    {
+      label: 'Commitments',
+      value: total === null ? '—' : formatInteger(total),
+      unit: 'since genesis',
+      sub: commitmentsSub(),
+      definition:
+        'Distinct states certified on every shard since the network started. A repeated or conflicting request adds nothing. Reported by the gateway: unicity certificates do not commit to a count, so unlike a block you open, it cannot be checked here.',
+      wide: true,
+    },
     {
       label: 'Round time',
       value: formatSeconds(metrics.roundTimeMs),
@@ -74,7 +97,7 @@ export function MetricTiles({ snapshot, palette }: { snapshot: NetworkSnapshot; 
   ];
 
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
       {tiles.map((tile) => (
         <TileCard key={tile.label} tile={tile} palette={palette} />
       ))}
@@ -85,7 +108,7 @@ export function MetricTiles({ snapshot, palette }: { snapshot: NetworkSnapshot; 
 function TileCard({ tile, palette }: { tile: Tile; palette: NetworkPalette }) {
   const tone = tile.tone === 'good' ? palette.good : tile.tone === 'warn' ? palette.warn : tile.tone === 'bad' ? palette.bad : null;
   return (
-    <div className="relative rounded-2xl border border-neutral-200 dark:border-white/[0.07] bg-white/80 dark:bg-black/40 backdrop-blur-md p-4 sm:p-5">
+    <div className={`relative rounded-2xl border border-neutral-200 dark:border-white/[0.07] bg-white/80 dark:bg-black/40 backdrop-blur-md p-4 sm:p-5${tile.wide ? ' col-span-2' : ''}`}>
       <div className="flex items-start justify-between gap-2">
         <span className="text-[11px] font-mono uppercase tracking-wider text-neutral-500 dark:text-white/45">{tile.label}</span>
         <InfoPopover label={tile.label} text={tile.definition} />
@@ -109,7 +132,7 @@ function Sparkline({ values, color }: { values: readonly number[]; color: string
   const span = max - min || 1;
   const points = values.map((v, i) => `${((i / (values.length - 1)) * w).toFixed(1)},${(h - 2 - ((v - min) / span) * (h - 4)).toFixed(1)}`);
   return (
-    <svg className="hidden sm:block absolute right-4 bottom-4 opacity-60" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+    <svg className="hidden sm:block mt-2 ml-auto opacity-60" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
       <polyline points={points.join(' ')} fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );

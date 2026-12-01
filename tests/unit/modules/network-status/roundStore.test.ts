@@ -299,3 +299,54 @@ describe('displayShardId', () => {
     expect(displayShardId('3', ['2', '3'])).toBe(1);
   });
 });
+
+describe('RoundStore commitments', () => {
+  const counts = (total: number | null, shardsReporting = 2) => ({ total, shardsReporting, shardCount: 2 });
+
+  it('starts with none and shows what was set', () => {
+    const store = new RoundStore();
+    expect(store.getSnapshot().commitments).toBeNull();
+    store.setCommitments(counts(12));
+    expect(store.getSnapshot().commitments).toEqual(counts(12));
+  });
+
+  it('never shows a total going down, but still updates the shard counts', () => {
+    const store = new RoundStore();
+    store.setCommitments(counts(100, 2));
+    store.setCommitments(counts(90, 1));
+    expect(store.getSnapshot().commitments).toEqual(counts(100, 1));
+  });
+
+  it('shows a lower total after a network reset', () => {
+    const store = new RoundStore();
+    store.setCommitments(counts(100));
+    store.resetNetwork();
+    store.setCommitments(counts(3));
+    expect(store.getSnapshot().commitments?.total).toBe(3);
+  });
+
+  it('replaces a number with a null total, yet a later lower number still cannot undercut the last shown total', () => {
+    const store = new RoundStore();
+    store.setCommitments(counts(100));
+    store.setCommitments(counts(null, 1));
+    expect(store.getSnapshot().commitments?.total).toBeNull();
+    store.setCommitments(counts(50));
+    expect(store.getSnapshot().commitments?.total).toBe(100);
+  });
+
+  it('clears on null', () => {
+    const store = new RoundStore();
+    store.setCommitments(counts(100));
+    store.setCommitments(null);
+    expect(store.getSnapshot().commitments).toBeNull();
+  });
+
+  it('does not bump the snapshot for an identical value', () => {
+    const store = new RoundStore();
+    store.setCommitments(counts(100));
+    const first = store.getSnapshot();
+    store.setCommitments(counts(100));
+    store.setCommitments(counts(40));
+    expect(store.getSnapshot()).toBe(first);
+  });
+});

@@ -19,11 +19,20 @@ export class GatewayError extends Error {
 
 export type EndpointShardStatus = 'unknown' | 'ok' | 'stale' | 'unreachable';
 
+/** The gateway's own network-wide count of certified states since genesis. */
+export interface NetworkCommitments {
+  /** `null` when the gateway has no count (a shard has not reported one yet). */
+  readonly total: number | null;
+  readonly shardsReporting: number;
+  readonly shardCount: number;
+}
+
 /** `GET /network/status` v1 (unicitynetwork/aggregator-subscription#99), parsed. */
 export interface NetworkStatusPayload {
   readonly generatedAt: number;
   readonly pollIntervalMs: number;
   readonly staleAfterMs: number;
+  readonly commitments: NetworkCommitments | null;
   readonly shards: readonly {
     readonly shardId: string;
     readonly status: EndpointShardStatus;
@@ -271,6 +280,7 @@ export function parseNetworkStatus(body: unknown): NetworkStatusPayload {
     generatedAt: toCount(value.generatedAt) ?? 0,
     pollIntervalMs: toCount(value.pollIntervalMs) ?? 1000,
     staleAfterMs: toCount(value.staleAfterMs) ?? 15_000,
+    commitments: parseCommitments(value.commitments),
     shards: value.shards.map((raw) => {
       const shard = raw as Record<string, unknown>;
       const shardId = String(shard.shardId ?? '');
@@ -279,6 +289,12 @@ export function parseNetworkStatus(body: unknown): NetworkStatusPayload {
       return { shardId, status, rounds };
     }),
   };
+}
+
+function parseCommitments(raw: unknown): NetworkCommitments | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const value = raw as Record<string, unknown>;
+  return { total: toCount(value.total), shardsReporting: toCount(value.shardsReporting) ?? 0, shardCount: toCount(value.shardCount) ?? 0 };
 }
 
 function parseStatusRound(raw: unknown, shardId: string): RoundSummary[] {
