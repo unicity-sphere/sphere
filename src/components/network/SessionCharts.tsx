@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef } from 'react';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
-import type { NetworkSnapshot, SessionPoint } from '../../modules/network-status/roundStore';
+import type { NetworkSnapshot } from '../../modules/network-status/roundStore';
 import { formatClock } from '../../modules/network-status/format';
 import type { NetworkPalette } from './palette';
+import { commitmentSeries, roundTimeSeries } from './sessionSeries';
 
 const CHART_HEIGHT = 180;
-const BUCKET_MS = 10_000;
 
 /** Charts since the page opened. They redraw every 2 s, not on every round. */
 export function SessionCharts({ snapshot, palette }: { snapshot: NetworkSnapshot; palette: NetworkPalette }) {
@@ -47,26 +47,6 @@ function ChartCard({ title, caption, children }: { title: string; caption: strin
       {children}
     </div>
   );
-}
-
-function roundTimeSeries(session: readonly SessionPoint[]): uPlot.AlignedData {
-  const xs: number[] = [];
-  const ys: (number | null)[] = [];
-  for (const p of session) {
-    xs.push(p.createdAt / 1000);
-    ys.push(p.roundTimeMs === null ? null : p.roundTimeMs / 1000);
-  }
-  return [xs, ys];
-}
-
-function commitmentSeries(session: readonly SessionPoint[]): [number[], number[]] {
-  const buckets = new Map<number, number>();
-  for (const p of session) {
-    const key = Math.floor(p.createdAt / BUCKET_MS) * BUCKET_MS;
-    buckets.set(key, (buckets.get(key) ?? 0) + p.commitments);
-  }
-  const keys = [...buckets.keys()].sort((a, b) => a - b);
-  return [keys.map((k) => k / 1000), keys.map((k) => buckets.get(k)!)];
 }
 
 interface UPlotChartProps {
