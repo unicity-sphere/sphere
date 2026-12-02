@@ -3,7 +3,7 @@ import type { NetworkType } from '@unicitylabs/sphere-sdk';
 import type { BlockLink } from '../../modules/network-status/blockLink';
 import { findCommitment, type CommitmentLocation } from '../../modules/network-status/findCommitment';
 import type { GatewayClient } from '../../modules/network-status/gatewayClient';
-import { messageOf } from '../../modules/network-status/verify/certificate';
+import { messageOf } from '../../modules/network-status/errors';
 import { InspectorNotice } from './InspectorNotice';
 
 type Finding = { readonly status: 'located'; readonly location: Exclude<CommitmentLocation, { kind: 'found' }> } | { readonly status: 'error'; readonly message: string };
