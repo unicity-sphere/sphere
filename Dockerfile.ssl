@@ -18,9 +18,13 @@ ARG VITE_SPHERE_API_URL=__RUNTIME_SPHERE_API_URL__
 ARG VITE_WALLET_API_URL=__RUNTIME_WALLET_API_URL__
 ARG VITE_AGGREGATOR_API_KEY=__RUNTIME_AGGREGATOR_API_KEY__
 ARG VITE_DEV_PORTAL_URL=__RUNTIME_DEV_PORTAL_URL__
-# Subscription vars have NO placeholders on purpose — they are runtime-provided
-# via window.__SPHERE_RUNTIME_CONFIG__ (/runtime-config.js, written at container
-# start by sphere-runtime-config). See the note in the main Dockerfile.
+# Branch-gating values (subscription and paid-plan flags, per-network wallet-api
+# URLs, MAINNET_ROLLOUT_ENABLED, REQUIRE_WALLET_API, DEFAULT_NETWORK, the bridge
+# and WalletConnect settings) have NO ARG and NO placeholder on purpose: they are
+# runtime-provided via window.__SPHERE_RUNTIME_CONFIG__ (/runtime-config.js,
+# written at container start by sphere-runtime-config). See the note in the main
+# Dockerfile. The VITE_REQUIRE_WALLET_API line in the ENV block below has no ARG
+# behind it, so it always bakes an empty string.
 ARG BASE_PATH=/
 # Sentry release tag — env-agnostic (same sha every env); see main Dockerfile.
 ARG VITE_BUILD_SHA=
