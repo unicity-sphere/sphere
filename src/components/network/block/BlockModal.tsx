@@ -11,8 +11,11 @@ import { CommitmentCard } from './CommitmentCard';
 import { Field, HashValue } from './HashValue';
 import { useBlockCertificate, useBlockDetail, type BlockState } from './useBlockDetail';
 
+/** What the inspector can show: a block (perhaps opened on one of its commitments), or why a link can't open one. */
+export type BlockModalState = Extract<BlockLinkState, { kind: 'open' | 'invalid' }>;
+
 export interface BlockModalProps {
-  readonly state: BlockLinkState;
+  readonly state: BlockModalState;
   readonly client: GatewayClient;
   /** The network's shards, for display numbers; may be empty before the page has loaded them. */
   readonly shardIds: readonly string[];
@@ -37,7 +40,8 @@ export default function BlockModal({ state, client, shardIds, newestIndex, onNav
   const canNext = link !== null && (newestIndex === null || link.index < newestIndex);
   const step = (delta: number) => {
     if (!link || (delta < 0 ? !canPrev : !canNext)) return;
-    onNavigate({ ...link, index: link.index + delta });
+    // The named commitment belongs to this block: stepping leaves it behind.
+    onNavigate({ network: link.network, shardId: link.shardId, index: link.index + delta });
   };
   const stepRef = useRef(step);
   stepRef.current = step;
@@ -174,6 +178,10 @@ function BlockBody({ state, link, shardNumber, client, onRetry }: { state: Block
 
   const { block, records } = state;
   const listed = records.status === 'loaded' ? records.list.length : null;
+  // The block a commitment link names is a hint until its records list the state.
+  const focus = link.stateId ?? null;
+  const focusMissing =
+    focus !== null && (records.status === 'empty' || (records.status === 'loaded' && !records.list.some((record) => record.stateId.toLowerCase() === focus)));
   return (
     <>
       <section aria-label="Block">
@@ -201,6 +209,7 @@ function BlockBody({ state, link, shardNumber, client, onRetry }: { state: Block
         <h3 className="text-[11px] font-mono uppercase tracking-wider text-neutral-600 dark:text-white/55">
           Commitments{listed !== null ? ` · ${formatInteger(listed)}` : ''}
         </h3>
+        {focusMissing && <p className="text-sm text-neutral-700 dark:text-white/75 break-all">{`This block does not list state ${focus}.`}</p>}
         {records.status === 'empty' && <p className="text-sm text-neutral-500 dark:text-white/45">No commitments: this round changed nothing.</p>}
         {records.status === 'loading' && <p className="text-sm text-neutral-500 dark:text-white/45">Loading commitments…</p>}
         {records.status === 'error' && (
@@ -215,7 +224,15 @@ function BlockBody({ state, link, shardNumber, client, onRetry }: { state: Block
         {records.status === 'loaded' && records.list.length > 0 && (
           <ul className="space-y-2">
             {records.list.map((record, i) => (
-              <CommitmentCard key={record.stateId} position={i + 1} record={record} blockIndex={block.index} network={link.network} client={client} />
+              <CommitmentCard
+                key={record.stateId}
+                position={i + 1}
+                record={record}
+                blockIndex={block.index}
+                network={link.network}
+                client={client}
+                focused={focus !== null && record.stateId.toLowerCase() === focus}
+              />
             ))}
           </ul>
         )}

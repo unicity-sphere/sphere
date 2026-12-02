@@ -1,8 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import BlockModal from '@/components/network/block/BlockModal';
+import BlockModal, { type BlockModalState } from '@/components/network/block/BlockModal';
 import { GatewayError, parseBlockDetail, parseBlockRecords, type GatewayClient } from '@/modules/network-status/gatewayClient';
-import type { BlockLinkState } from '@/modules/network-status/blockLink';
 import { loadTrustBase } from '@/modules/network-status/verify/trustBase';
 import { inspectProof } from '@/modules/network-status/verify/proof';
 import type { BlockDetail } from '@/modules/network-status/types';
@@ -43,16 +42,17 @@ function fakeClient(blocks: Record<number, () => Promise<BlockDetail | null>>) {
       calls.push(`proof:${stateId}`);
       return proofFixture.result;
     },
+    getRecordBlock: async () => ({ status: null, block: null }),
   };
   return { client, calls };
 }
 
-const open = (index: number): BlockLinkState => ({ kind: 'open', link: { network: 'testnet2', shardId: '000', index } });
+const open = (index: number, stateId?: string): BlockModalState => ({ kind: 'open', link: { network: 'testnet2', shardId: '000', index, ...(stateId ? { stateId } : {}) } });
 
-function renderModal(state: BlockLinkState, client: GatewayClient, extra: { newestIndex?: number | null; onNavigate?: () => void; onClose?: () => void } = {}) {
+function renderModal(state: BlockModalState, client: GatewayClient, extra: { newestIndex?: number | null; onNavigate?: () => void; onClose?: () => void } = {}) {
   const props = { shardIds: SHARDS, newestIndex: null, onNavigate: vi.fn(), onClose: vi.fn(), ...extra };
   const view = render(<BlockModal state={state} client={client} {...props} />);
-  return { ...view, props, rerenderWith: (next: BlockLinkState) => view.rerender(<BlockModal state={next} client={client} {...props} />) };
+  return { ...view, props, rerenderWith: (next: BlockModalState) => view.rerender(<BlockModal state={next} client={client} {...props} />) };
 }
 
 describe('BlockModal', () => {
@@ -76,6 +76,56 @@ describe('BlockModal', () => {
     // The proof's own badge, and the badge of the certificate that signs the root it leads to.
     expect(await within(proof).findAllByText('Verified')).toHaveLength(2);
     expect(calls.filter((c) => c.startsWith('proof:'))).toEqual([`proof:${RECORDS[0].stateId}`]);
+  });
+
+  it('opens on the commitment a link names: expanded, in view, and its proof verified', async () => {
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      const { client, calls } = fakeClient({ 8464891: async () => FULL });
+      renderModal(open(8464891, RECORDS[0].stateId), client);
+      const card = await screen.findByRole('button', { name: /Commitment #1/ });
+      expect(card.getAttribute('aria-expanded')).toBe('true');
+      const proof = await screen.findByRole('region', { name: 'Inclusion proof' });
+      expect(await within(proof).findAllByText('Verified')).toHaveLength(2);
+      expect(calls.filter((c) => c.startsWith('proof:'))).toEqual([`proof:${RECORDS[0].stateId}`]);
+      expect(scrolled).toEqual([card.closest('li')]);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it('says so when the block does not list the commitment a link names', async () => {
+    const other = 'ab'.repeat(32);
+    const { client, calls } = fakeClient({ 8464891: async () => FULL, 8464890: async () => EMPTY });
+    const { rerenderWith } = renderModal(open(8464891, other), client);
+    expect(await screen.findByText(`This block does not list state ${other}.`)).toBeTruthy();
+    expect((await screen.findByRole('button', { name: /Commitment #1/ })).getAttribute('aria-expanded')).toBe('false');
+    expect(calls.some((c) => c.startsWith('proof:'))).toBe(false);
+    rerenderWith(open(8464890, other));
+    expect(await screen.findByText(`This block does not list state ${other}.`)).toBeTruthy();
+  });
+
+  it('opens a commitment a later link names in the block already shown', async () => {
+    const { client } = fakeClient({ 8464891: async () => FULL });
+    const { rerenderWith } = renderModal(open(8464891), client);
+    const card = await screen.findByRole('button', { name: /Commitment #1/ });
+    expect(card.getAttribute('aria-expanded')).toBe('false');
+    rerenderWith(open(8464891, RECORDS[0].stateId));
+    expect(card.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('stepping to another block leaves the named commitment behind', async () => {
+    const { client } = fakeClient({ 8464891: async () => FULL });
+    const { props } = renderModal(open(8464891, RECORDS[0].stateId), client);
+    await screen.findByRole('button', { name: /Commitment #1/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Next block' }));
+    expect(props.onNavigate).toHaveBeenLastCalledWith({ network: 'testnet2', shardId: '000', index: 8464892 });
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(props.onNavigate).toHaveBeenLastCalledWith({ network: 'testnet2', shardId: '000', index: 8464890 });
   });
 
   it('shows a commitment’s state ID and transaction hash in full', async () => {

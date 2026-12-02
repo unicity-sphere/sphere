@@ -49,6 +49,10 @@ class FakeGateway implements GatewayClient {
     throw new Error('feeds never read inclusion proofs');
   }
 
+  async getRecordBlock(): Promise<never> {
+    throw new Error('feeds never look up records');
+  }
+
   async getNetworkStatus(recent: number) {
     this.statusCalls.push(recent);
     return this.status;

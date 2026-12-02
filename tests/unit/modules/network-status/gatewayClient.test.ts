@@ -176,6 +176,29 @@ describe('block inspector calls', () => {
     const odd = fakeFetch(() => ({ body: { jsonrpc: '2.0', result: { proof: 'zz' }, id: 1 } }));
     await expect(createGatewayClient('https://g', odd.impl).getInclusionProof('0feb78')).rejects.toMatchObject({ kind: 'malformed' });
   });
+
+  it('asks for a state’s status and reads the block that lists its record', async () => {
+    const answer = { proof: inspectProof.result, status: 'included', recordBlockNumber: '9073358' };
+    const { impl, seen } = fakeFetch(() => ({ body: { jsonrpc: '2.0', result: answer, id: 1 } }));
+    expect(await createGatewayClient('https://g', impl).getRecordBlock('730ff9')).toEqual({ status: 'included', block: 9073358 });
+    expect(seen[0].body).toMatchObject({ method: 'get_inclusion_proof.v2', params: { stateId: '730ff9', includeStatus: true } });
+  });
+
+  it('names no block when the gateway gives none, or gives something that is not a block number', async () => {
+    const lookup = (result: unknown) => createGatewayClient('https://g', fakeFetch(() => ({ body: { jsonrpc: '2.0', result, id: 1 } })).impl).getRecordBlock('730ff9');
+    expect(await lookup({ proof: 'aa', status: 'included' })).toEqual({ status: 'included', block: null });
+    for (const recordBlockNumber of ['', 'latest', '-1', '1.5', '99999999999999999999', 9073358, null]) {
+      expect(await lookup({ proof: 'aa', status: 'included', recordBlockNumber }), String(recordBlockNumber)).toEqual({ status: 'included', block: null });
+    }
+    expect(await lookup({ proof: 'aa', status: 'pending' })).toEqual({ status: 'pending', block: null });
+  });
+
+  it('reads an unrecognised status, or a gateway that ignores includeStatus, as no status', async () => {
+    const lookup = (result: unknown) => createGatewayClient('https://g', fakeFetch(() => ({ body: { jsonrpc: '2.0', result, id: 1 } })).impl).getRecordBlock('730ff9');
+    expect(await lookup({ proof: 'aa', status: 'certified' })).toEqual({ status: null, block: null });
+    expect(await lookup(inspectProof.result)).toEqual({ status: null, block: null });
+    await expect(lookup(42)).rejects.toMatchObject({ kind: 'malformed' });
+  });
 });
 
 describe('parseNetworkStatus commitments', () => {

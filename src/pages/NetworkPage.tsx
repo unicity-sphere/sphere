@@ -18,6 +18,8 @@ import { ShardsPanel } from '../components/network/ShardsPanel';
 import { SessionCharts } from '../components/network/SessionCharts';
 import { RoundsTable } from '../components/network/RoundsTable';
 import { useNetworkPalette, usePrefersReducedMotion, type NetworkPalette } from '../components/network/palette';
+import { CommitmentFinder } from '../components/network/CommitmentFinder';
+import { InspectorNotice } from '../components/network/InspectorNotice';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 
 // The inspector carries the SDK's verification code: loaded when a block is first opened, never with the page.
@@ -61,8 +63,8 @@ export function NetworkPage() {
     options.map((o) => o.id),
     SPHERE_NETWORK,
   );
-  // An open block link decides the network: its block number means nothing on any other.
-  const requested = block.kind === 'open' ? block.link.network : canonicalNetwork(params.get('network'));
+  // An open block link decides the network: its block number means nothing on any other. So does a commitment link.
+  const requested = block.kind === 'open' ? block.link.network : block.kind === 'find' ? block.network : canonicalNetwork(params.get('network'));
   const network = options.find((o) => o.id === requested)?.id ?? SPHERE_NETWORK;
   const gatewayUrl = NETWORKS[network].aggregatorUrl;
   // Opened from this page: closing goes back one entry, so Back after closing leaves the page as it was.
@@ -173,48 +175,28 @@ function NetworkView(props: {
         // The root boundary in main.tsx wraps the whole app: without this one, a throw inside the
         // inspector (or its chunk failing to load) would replace the wallet with the error page.
         <Sentry.ErrorBoundary
-          key={openLink ? `${openLink.network}/${openLink.shardId}/${openLink.index}` : 'invalid'}
+          key={openLink ? `${openLink.network}/${openLink.shardId}/${openLink.index}` : inspector.state.kind === 'find' ? `find/${inspector.state.stateId}` : 'invalid'}
           handled
           beforeCapture={(scope) => scope.setTag('source', 'block-inspector')}
           fallback={<InspectorNotice text="This block could not be shown." onClose={inspector.close} />}
         >
-          <Suspense fallback={<InspectorNotice text="Opening block…" onClose={inspector.close} />}>
-            <BlockModal
-              state={inspector.state}
-              client={client}
-              shardIds={snapshot.shards.map((s) => s.shardId)}
-              newestIndex={openLink ? (snapshot.shards.find((s) => s.shardId === openLink.shardId)?.latestIndex ?? null) : null}
-              onNavigate={inspector.navigate}
-              onClose={inspector.close}
-            />
-          </Suspense>
+          {inspector.state.kind === 'find' ? (
+            <CommitmentFinder client={client} network={network} stateId={inspector.state.stateId} onFound={inspector.navigate} onClose={inspector.close} />
+          ) : (
+            <Suspense fallback={<InspectorNotice text="Opening block…" onClose={inspector.close} />}>
+              <BlockModal
+                state={inspector.state}
+                client={client}
+                shardIds={snapshot.shards.map((s) => s.shardId)}
+                newestIndex={openLink ? (snapshot.shards.find((s) => s.shardId === openLink.shardId)?.latestIndex ?? null) : null}
+                onNavigate={inspector.navigate}
+                onClose={inspector.close}
+              />
+            </Suspense>
+          )}
         </Sentry.ErrorBoundary>
       )}
     </motion.div>
-  );
-}
-
-/** Stands in for the inspector while it loads, or after it failed: always closable. */
-function InspectorNotice({ text, onClose }: { text: string; onClose: () => void }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/55 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Block"
-        className="relative flex items-center gap-4 rounded-2xl border border-neutral-200 dark:border-white/[0.09] bg-white dark:bg-neutral-950 px-5 py-4 text-sm text-neutral-800 dark:text-white/80 shadow-2xl"
-      >
-        <span>{text}</span>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-lg border border-neutral-300 dark:border-white/15 px-3 py-1 text-xs font-medium hover:bg-neutral-100 dark:hover:bg-white/10 transition-colors"
-        >
-          Close
-        </button>
-      </div>
-    </div>
   );
 }
 
