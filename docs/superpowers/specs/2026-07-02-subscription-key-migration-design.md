@@ -1,8 +1,10 @@
 # Subscription-Key Migration — Design Spec
 
+> **Historical record, do not implement from it.** This 2026-07-02 design shipped in PR #414 (merged 2026-07-09) and was then superseded: the gateway contract moved to `GET /api/utilization` and `/api/paymento/*`, `/auth/verify` returns `plan` as a name string, the challenge is the prefix `unicity:sgw:auth:v1` plus a single-line JSON payload that the wallet validates before signing (`src/services/sgwChallenge.ts`), and the SGW base URL now comes from the SDK network table (`src/config/subscription.ts`). The `signMessage` scheme in §4.1 is still accurate. Current truth: `docs/API.md` in `unicitynetwork/aggregator-subscription` and `src/services/subscriptionApi.ts`.
+
 **Date:** 2026-07-02
-**Status:** Draft for review
-**Scope owner (this repo):** `unicity-agentsphere` (Sphere wallet). The subscription API (`aggregator-subscription`, "SGW") is built by a separate developer against the contract defined here.
+**Status:** Implemented in PR #414 (July 2026), since superseded (see the note above).
+**Scope owner (this repo):** `unicity-sphere/sphere` (Sphere wallet). The subscription API (`aggregator-subscription`, "SGW") is built by a separate developer against the contract defined here.
 
 ---
 
@@ -91,6 +93,8 @@ signature   = 1f585fe41581eac97482be88d6eb1c904db3697c3ec9ef51a4fe89d91762f90a1d
                 # v=1f(31)→recid 0 ; r=585f…f90a1d ; s=465f…b37ebe
 recoverPubkey(message, signature) == pubkey
 ```
+
+The message above is valid only as a `signMessage` test vector, not as a challenge the wallet would accept (`src/services/sgwChallenge.ts` requires a single-line JSON payload).
 
 ### 4.2 Which identity signs
 

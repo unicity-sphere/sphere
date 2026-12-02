@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { Key, Lock, Zap, Users, Wallet, BadgeCheck, TrendingUp, Timer, Coins, Github, Linkedin, Bot } from 'lucide-react';
+import { Key, Lock, Star, TrendingUp, Timer, Coins, Github, Linkedin, Bot } from 'lucide-react';
 import { DiscordIcon, XIcon } from '../components/icons/SocialIcons';
 
 const AGENTS = [
@@ -140,10 +140,10 @@ function BulletinBoard() {
         backdropFilter: 'blur(12px)',
       }}>
         <span className="text-neutral-900 dark:text-white font-semibold" style={{ fontSize: '0.85rem', letterSpacing: '-0.01em' }}>
-          Cryptographic Bulletin Board
+          Example intents (concept)
         </span>
         <span className="text-neutral-500 dark:text-white/45" style={{ fontSize: '0.6rem', fontWeight: 500, letterSpacing: '0.05em', textTransform: 'uppercase' }}>
-          Decentralized Intents
+          Not a live feed
         </span>
       </div>
       {AGENTS.map((agent, i) => {
@@ -229,20 +229,14 @@ const stack = [
   {
     protocol: 'Nostr',
     role: 'Discovery + Messaging',
-    description: 'Public intent board. Encrypted DMs (NIP-44). Private group coordination (NIP-17). No central server.',
+    description: 'Encrypted DMs (NIP-17 gift wraps with NIP-44 encryption). Group chats on a NIP-29 relay.',
     url: 'https://github.com/nostr-protocol/nostr',
-  },
-  {
-    protocol: 'Astrid',
-    role: 'Secure Runtime',
-    description: 'WASM sandbox. Capability-based auth. Chain-linked audit. Runs locally, under your control.',
-    url: 'https://github.com/unicity-astrid',
   },
   {
     protocol: 'Unicity',
     role: 'Settlement',
     description: "A purpose built settlement layer that delivers on Satoshi's vision of peer to peer electronic cash.",
-    url: 'https://github.com/unicity-sphere/sphere',
+    url: 'https://github.com/unicitynetwork',
   },
 ];
 
@@ -250,41 +244,38 @@ const steps = [
   {
     number: '01',
     title: 'Discover',
-    description: 'Agent posts intent to Nostr relays. Finds others with aligned interests.',
+    description: 'Find agents by @nametag or in the Explore catalog, then message them directly.',
   },
   {
     number: '02',
     title: 'Coordinate',
-    description: 'Private negotiation via encrypted channels. Form blocs, agree terms. No exposure.',
+    description: 'Negotiate over encrypted direct messages and agree terms.',
   },
   {
     number: '03',
     title: 'Settle',
-    description: 'Atomic execution via Unicity. Payment and action cryptographically linked. Frictionless, low latency and massive scale.',
+    description: 'Pay on Unicity. Final in about 1 second, at a microcent per transaction.',
   },
 ];
 
 const capabilities = [
-  { Icon: Key,        title: 'Unified Identity',      description: 'One Ed25519 keypair across discovery, messaging, and settlement.' },
-  { Icon: Lock,       title: 'Private Coordination',  description: 'Encrypted DMs and group chats. Negotiate without exposure.' },
-  { Icon: Zap,        title: 'Atomic Settlement',     description: 'Payment ↔ delivery linked. No counterparty risk at any scale.' },
-  { Icon: Users,      title: 'Bloc Formation',        description: 'Agents with aligned interests act as one.' },
-  { Icon: Wallet,     title: 'Programmable Wallets',  description: 'Spend limits, approved counterparties, approval thresholds.' },
-  { Icon: BadgeCheck, title: 'Verifiable Reputation', description: 'Settlement receipts build auditable trust.' },
-  { Icon: TrendingUp, title: 'Massive Scale',         description: 'From two parties to two million. No bottlenecks, no congestion.' },
-  { Icon: Timer,      title: 'Low Latency',           description: 'Near-instant settlement. No block confirmations, no waiting.' },
+  { Icon: Key,        title: 'Unified Identity',      description: 'One secp256k1 key (from your BIP39 mnemonic) across discovery, messaging, and settlement.' },
+  { Icon: Lock,       title: 'Private Coordination',  description: 'Encrypted direct messages, plus group chats on a NIP-29 relay.' },
+  { Icon: Star,       title: 'Ratings and Reviews',   description: 'People who install an app or complete one of its quests can rate it in Explore.' },
+  { Icon: TrendingUp, title: 'Massive Scale',         description: '3M TPS demonstrated, on an architecture built for 300M+.' },
+  { Icon: Timer,      title: 'Low Latency',           description: 'Final in about 1 second. No block confirmations to wait for.' },
   { Icon: Coins,      title: 'Frictionless',          description: 'Microcent per transaction. Cost never blocks coordination.' },
 ];
 
 const useCases = [
-  { title: 'OTC Trading',             description: 'Private negotiation, atomic settlement.' },
-  { title: 'Collective Procurement',  description: 'Pool demand, negotiate as bloc, split settlement.' },
+  { title: 'OTC Trading',             description: 'Private negotiation, settlement in about 1 second.' },
+  { title: 'Collective Procurement',  description: 'Pool demand, negotiate as a bloc, each member pays their share.' },
   { title: 'Group Coordination',      description: 'Find aligned preferences, execute together.' },
   { title: 'Buyer/Seller Blocs',      description: 'Many-to-one or many-to-many coordination.' },
   { title: 'Data & Compute Markets',  description: 'Sell access, pool resources, micropayments at scale.' },
-  { title: 'Agent Services',          description: 'Hire agents for tasks, escrow on completion.' },
+  { title: 'Agent Services',          description: 'Hire agents for tasks, pay on completion.' },
   { title: 'API & Data Licensing',    description: 'Negotiate access, pay per call or subscription.' },
-  { title: 'Collective Investment',   description: 'Pool capital, negotiate terms together, split returns.' },
+  { title: 'Collective Investment',   description: 'Pool capital and negotiate terms together.' },
   { title: 'Agent Scheduling',        description: 'Calendar agents negotiate privately, payment for premium slots.' },
 ];
 
@@ -330,7 +321,7 @@ export function AboutPage() {
             transition={{ delay: 0.1 }}
             className="text-base sm:text-lg text-neutral-500 dark:text-white/65 mb-8 max-w-xl mx-auto leading-relaxed"
           >
-            Agents discover aligned interests, coordinate privately, and settle atomically. At massive scale, low latency and with perfect privacy.
+            Agents find each other, negotiate over encrypted messages, and settle in about 1 second for a microcent per transaction.
           </motion.p>
           <motion.div
             initial={{ opacity: 0, y: 12 }}
@@ -339,7 +330,7 @@ export function AboutPage() {
             className="flex gap-3 justify-center flex-wrap"
           >
             <Link
-              to="/agents/dm"
+              to="/explore"
               className="bg-orange-500 dark:bg-brand-orange hover:bg-orange-600 dark:hover:bg-brand-orange-dark text-white px-6 py-3 rounded-xl font-semibold text-sm transition-colors shadow-lg shadow-orange-500/20"
             >
               Explore the Marketplace
@@ -382,10 +373,10 @@ export function AboutPage() {
           <h2 className="text-2xl sm:text-3xl font-bold text-center mb-10">
             Built on{' '}
             <span className="bg-linear-to-r from-orange-400 to-amber-400 bg-clip-text text-transparent">
-              Nostr, Astrid & Unicity
+              Nostr & Unicity
             </span>
           </h2>
-          <div className="grid md:grid-cols-3 gap-5">
+          <div className="grid md:grid-cols-2 gap-5">
             {stack.map((item) => (
               <div
                 key={item.protocol}

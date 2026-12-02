@@ -1,6 +1,6 @@
 # Subscription-Key Migration — Phase 2 Plan (Settings › Subscription UI)
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans. Steps use checkbox (`- [ ]`) syntax.
+> **Historical plan, do not execute.** Implemented in PR #414 (merged 2026-07-09), since superseded: usage now comes from `GET /api/utilization`, and the hooks this plan builds on (`useSubscription`, `useSubscriptionUsage`) were later removed from `src`. The unchecked boxes below were never ticked; they do not mean the work is outstanding. Current truth: `src/services/subscriptionApi.ts` and `docs/API.md` in `unicitynetwork/aggregator-subscription`.
 
 **Goal:** Add a "Subscription" section to wallet Settings — a modal showing the current plan, live usage (per-day / per-second) with progress bars, expiry, and an "Upgrade" button.
 

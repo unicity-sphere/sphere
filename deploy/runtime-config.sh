@@ -18,7 +18,9 @@
 # changing any of these values.
 #
 # Runtime contract — set these on the ECS task definition / `docker -e`:
-#   SPHERE_API_URL         quest-api base (marketplace / user / maintenance)
+#   SPHERE_API_URL         sphere-api base: marketplace, ratings and metrics,
+#                          auth and installed apps, announcements, maintenance
+#                          status, page-view telemetry (off when empty)
 #   WALLET_API_URL         legacy single-network form, still honoured: it means
 #                          the testnet2 backend (the one network the app ran
 #                          when it was introduced) and seeds
@@ -30,9 +32,29 @@
 #                          cannot serve two networks: the SDK client is bound to
 #                          the active network and its sign-in is refused by a
 #                          backend configured for another one.
+#                          The CSP connect-src below does not read these two
+#                          vars: it reads only the legacy WALLET_API_URL, as its
+#                          http(s) origin and not as wss. So a testnet2 origin
+#                          is covered only when set through WALLET_API_URL, and
+#                          a mainnet origin never is. Before the policy is
+#                          enforced, both must join it as https and as wss (the
+#                          SDK's wake socket rides the same base URL).
 #   MAINNET_ROLLOUT_ENABLED  deliberate mainnet switch (EXACTLY 'true'); off
 #                          keeps mainnet unselectable even when everything else
-#                          is configured
+#                          is configured. Mainnet is offered only when ALL of
+#                          these hold: WALLET_API_URL_MAINNET is set,
+#                          MAINNET_ROLLOUT_ENABLED is exactly 'true', and
+#                          SUBSCRIPTION_ENABLED is exactly 'true' (a real-value
+#                          network refuses the shared aggregator key).
+#                          DEFAULT_NETWORK=mainnet passes the #351
+#                          start-network check whenever WALLET_API_URL_MAINNET
+#                          is set. If the rollout switch or
+#                          SUBSCRIPTION_ENABLED is not exactly 'true',
+#                          fresh wallets silently start on testnet2 instead, and
+#                          on a dead wallet if testnet2 has no URL either. The
+#                          "wallet-api networks offered" log line does not check
+#                          SUBSCRIPTION_ENABLED, so it can list mainnet while the
+#                          app keeps it unselectable.
 #   DEFAULT_NETWORK        which network a wallet with no stored choice starts
 #                          on (testnet2 | mainnet; default testnet2). ⚠️ Changing
 #                          it on a LIVE deployment moves every user who never
@@ -63,9 +85,13 @@
 #                          must be on it. EMPTY/UNSET = WalletConnect is not
 #                          offered. When set, its relay, wallet list, analytics
 #                          and font origins join the CSP below.
-#   AGGREGATOR_API_KEY     aggregator API key (non-secret on testnet2) —
-#                          REQUIRED only when SUBSCRIPTION_ENABLED != 'true';
-#                          IGNORED when subscriptions are on (per-wallet keys)
+#   AGGREGATOR_API_KEY     shared aggregator API key for test networks
+#                          (non-secret on testnet2). REQUIRED only when
+#                          SUBSCRIPTION_ENABLED != 'true'. With subscriptions on
+#                          the app never uses it (per-wallet keys), but any value
+#                          set is still substituted into the JS every visitor
+#                          downloads, so leave it unset there and never put a
+#                          secret in it.
 #   SUBSCRIPTION_ENABLED   per-wallet SGW subscription keys — the app checks
 #                          for EXACTLY 'true'; anything else leaves it off
 #   PAID_PLANS_ENABLED_TESTNET / _MAINNET
@@ -85,6 +111,14 @@
 # browser calls (unicitynetwork/aggregator-subscription#57).
 # (VITE_SUBSCRIPTION_MOCK is intentionally NOT part of this contract either —
 # mock mode is dev-only and stays a build-time constant.)
+#
+# CSP-only inputs: AGGREGATOR_URL, SUBSCRIPTION_API_URL and TRUSTBASE_URL add
+# their origins to connect-src and do nothing else in a Docker image (it has no
+# ARG or placeholder for their VITE_ forms). SPHERE_CSP_HEADER_NAME (default
+# Content-Security-Policy-Report-Only) sets the CSP header name. SPHERE_WEBROOT
+# (default /usr/share/nginx/html) and SPHERE_HEADERS_CONF (default
+# /etc/nginx/sphere-security-headers.conf) override the web root and the
+# generated headers file.
 #
 # The per-network wallet-api URLs, DEFAULT_NETWORK, MAINNET_ROLLOUT_ENABLED,
 # REQUIRE_WALLET_API and the bridge return-service URL ride the
@@ -147,9 +181,10 @@ if [ "$require_wallet_api" = 1 ] && [ -z "$start_url" ]; then
   exit 1
 fi
 # A network is only OFFERED when it has a URL, so mainnet cannot be selected
-# without one — no fail-closed check is needed for it. The inverse IS a
-# misconfiguration worth failing on: rollout on, no URL, means an operator
-# believes they enabled mainnet while the row stays greyed out.
+# without one — no fail-closed check is needed for it. Rollout on with no
+# mainnet URL is a misconfiguration: refuse to start when REQUIRE_WALLET_API is
+# truthy. (Otherwise the container starts and the offered-networks line simply
+# omits mainnet.)
 # Whitespace is a MISSING value, not a configured one. `-z` accepts ' ', which
 # then reaches `new URL(' ', origin)` in the browser and resolves to the wallet's
 # own origin — a network launched with its custody backend pointing at the app.
@@ -218,6 +253,8 @@ done
 #                       is REQUIRED — without it the app has no key to sign L3
 #                       state transitions; fail closed rather than ship a wallet
 #                       that can't send.
+# Either way, a key set here is substituted into the bundle: the `add` below runs
+# whatever SUBSCRIPTION_ENABLED says.
 if [ "${SUBSCRIPTION_ENABLED-}" = "true" ]; then
   [ -n "${AGGREGATOR_API_KEY-}" ] && \
     log "NOTE: AGGREGATOR_API_KEY is set but ignored — SUBSCRIPTION_ENABLED=true uses per-wallet keys."
@@ -248,7 +285,10 @@ add __RUNTIME_AGGREGATOR_API_KEY__ "${AGGREGATOR_API_KEY-}"
 # never turn a feature ON (see src/config/subscription.ts). Instead they are
 # served as a tiny classic script the app loads before the bundle
 # (src/index.html), rewritten here from the container env on every start.
-# Empty values fall back to the build-time VITE_* env inside the app.
+# Empty values fall back to the build-time VITE_* env, except
+# BRIDGE_RETURN_SERVICE_URL_SEPOLIA_USDC, BRIDGE_RETURN_FEE_RECIPIENT_SEPOLIA_USDC
+# and WALLETCONNECT_PROJECT_ID, where an empty container value means "not
+# configured here" (src/config/runtimeConfig.ts).
 # LF *and* CR are rejected: both are JS LineTerminators, and a raw one inside
 # the generated string literal would SyntaxError the whole file — the global
 # would never be assigned and every value here would silently fall back (a
@@ -270,7 +310,7 @@ done
 json_escape() { printf '%s' "$1" | sed -e 's/[\\"]/\\&/g'; }
 cat > "$WEBROOT/runtime-config.js" <<EOF
 // Generated at container start by sphere-runtime-config — do not edit.
-// Empty values fall back to the build-time VITE_* env (src/config/runtimeConfig.ts).
+// Empty values fall back to the build-time VITE_* env, except the bridge and WalletConnect keys, where empty means "not configured here" (src/config/runtimeConfig.ts).
 window.__SPHERE_RUNTIME_CONFIG__ = {
   "SUBSCRIPTION_ENABLED": "$(json_escape "${SUBSCRIPTION_ENABLED-}")",
   "PAID_PLANS_ENABLED": "$(json_escape "${PAID_PLANS_ENABLED-}")",
@@ -401,8 +441,12 @@ if [ -w "$(dirname "$HEADERS_CONF")" ]; then
     FONT="$FONT https://fonts.reown.com"
   fi
 
-  # Report-Only until staging reports are clean. Flip the header NAME to enforce —
-  # nothing else about the policy changes.
+  # Report-Only. The policy has no report-uri, so violations show only in browser
+  # consoles. Before enforcing (SPHERE_CSP_HEADER_NAME=Content-Security-Policy),
+  # connect-src must also cover at least the per-network wallet-api origins (https
+  # and wss), the SDK's per-network aggregator gateways (which also serve the SGW)
+  # and the token registry host (raw.githubusercontent.com). Enforce only once a
+  # staging session on every offered network shows no violations.
   CSP_HEADER="${SPHERE_CSP_HEADER_NAME:-Content-Security-Policy-Report-Only}"
 
   cat > "$HEADERS_CONF" <<EOF

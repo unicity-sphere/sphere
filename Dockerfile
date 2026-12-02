@@ -14,13 +14,17 @@ ARG VITE_SPHERE_API_URL=__RUNTIME_SPHERE_API_URL__
 ARG VITE_WALLET_API_URL=__RUNTIME_WALLET_API_URL__
 ARG VITE_AGGREGATOR_API_KEY=__RUNTIME_AGGREGATOR_API_KEY__
 ARG VITE_DEV_PORTAL_URL=__RUNTIME_DEV_PORTAL_URL__
-# The subscription flags (VITE_SUBSCRIPTION_ENABLED, VITE_PAID_PLANS_ENABLED)
-# have NO placeholders on purpose: feature flags can't ride the sed mechanism
-# (Rollup prunes every `if (FLAG)` against a baked literal at build time).
-# They are runtime-provided via window.__SPHERE_RUNTIME_CONFIG__ instead — the
-# runtime-config hook writes /runtime-config.js from the container env
-# (SUBSCRIPTION_ENABLED, PAID_PLANS_ENABLED). The SGW base URL needs no config
-# at all: it is derived from the SDK's per-network aggregator gateway
+# Branch-gating values (subscription and paid-plan flags, per-network wallet-api
+# URLs, MAINNET_ROLLOUT_ENABLED, REQUIRE_WALLET_API, DEFAULT_NETWORK, the bridge
+# and WalletConnect settings) have NO ARG and NO placeholder on purpose: they
+# can't ride the sed mechanism (Rollup prunes every `if (FLAG)` against a baked
+# literal at build time). They reach the app through
+# window.__SPHERE_RUNTIME_CONFIG__, which the runtime-config hook writes to
+# /runtime-config.js from the container env. See the Runtime contract in
+# deploy/runtime-config.sh for the full list. The VITE_REQUIRE_WALLET_API line in
+# the ENV block below has no ARG behind it, so it always bakes an empty string and
+# no --build-arg can set it. The SGW base URL needs no config at all: it is
+# derived from the SDK's per-network aggregator gateway
 # (src/config/subscription.ts).
 # BASE_PATH is a true build-time concern (Vite rewrites asset URLs + router
 # basename); both AWS envs serve at root, so it stays baked as `/`.

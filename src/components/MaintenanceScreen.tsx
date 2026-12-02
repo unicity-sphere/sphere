@@ -2,7 +2,7 @@ interface Props {
   message?: string | null;
 }
 
-const DEFAULT_MESSAGE = "Marketplace is temporarily unavailable — we'll be back soon";
+const DEFAULT_MESSAGE = "The marketplace is temporarily unavailable. We'll be back soon.";
 
 export function MaintenanceScreen({ message }: Props) {
   const text = message && message.trim() ? message : DEFAULT_MESSAGE;

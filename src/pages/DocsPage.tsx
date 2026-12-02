@@ -462,7 +462,10 @@ import { createWalletApiProviders } from '@unicitylabs/sphere-sdk/impl/shared/wa
 
 const NETWORK = 'testnet2'; // 'mainnet' | 'testnet2'
 
-const base = createBrowserProviders({ network: NETWORK });
+const base = createBrowserProviders({
+  network: NETWORK,
+  oracle: { apiKey: import.meta.env.VITE_AGGREGATOR_API_KEY },
+});
 
 const providers = createWalletApiProviders(base, {
   baseUrl: import.meta.env.VITE_WALLET_API_URL,
@@ -524,6 +527,7 @@ const NETWORK = 'testnet2'; // 'mainnet' | 'testnet2'
 
 const base = createBrowserProviders({
   network: NETWORK,
+  oracle: { apiKey: import.meta.env.VITE_AGGREGATOR_API_KEY },
   price: { platform: 'coingecko', cacheTtlMs: 5 * 60_000 },
   groupChat: true,
 });
@@ -539,6 +543,9 @@ const providers = createWalletApiProviders(base, {
                 <code className="text-amber-600 dark:text-amber-400">createWalletApiProviders</code> adds
                 <code className="text-amber-600 dark:text-amber-400"> walletApi</code> to it. The price block selects the
                 fiat provider and how long quotes are cached.
+                <code className="text-amber-600 dark:text-amber-400"> oracle.apiKey</code> is the aggregator gateway&rsquo;s API
+                key. The SDK bundles none: without one it logs a warning and sends gateway requests unauthenticated, and
+                whether the gateway serves them is the gateway&rsquo;s policy.
               </p>
               <p className="text-neutral-600 dark:text-neutral-400 mt-4">
                 The providers object is spread into <code className="text-amber-600 dark:text-amber-400">Sphere.init()</code>,
@@ -551,8 +558,10 @@ const providers = createWalletApiProviders(base, {
                   <code className="text-amber-600 dark:text-amber-400"> INVALID_CONFIG</code> when
                   <code className="text-amber-600 dark:text-amber-400"> walletApi</code> is missing, when
                   <code className="text-amber-600 dark:text-amber-400"> network</code> is missing, or when
-                  <code className="text-amber-600 dark:text-amber-400"> walletApi.network</code> does not match it. The
-                  base URL is deployment-specific — take it from your own configuration rather than hard-coding one.
+                  <code className="text-amber-600 dark:text-amber-400"> walletApi.network</code> does not match it. Use the
+                  wallet-api for your network: <code className="text-amber-600 dark:text-amber-400">https://wallet-api.unicity.network</code> for
+                  testnet2, <code className="text-amber-600 dark:text-amber-400">https://wallet-api.mainnet.unicity.network</code> for
+                  mainnet. Keep it in configuration so a build can point at another deployment.
                 </p>
               </div>
               <h3 className="text-lg font-semibold mt-8 mb-3">What belongs in your .env</h3>
@@ -564,7 +573,13 @@ const providers = createWalletApiProviders(base, {
               <CodeBlock
                 filename=".env"
                 code={`# Deployment-specific, and public by design — these ship in the bundle.
-VITE_WALLET_API_URL=https://wallet-api.example.unicity.network
+# testnet2; mainnet is https://wallet-api.mainnet.unicity.network
+VITE_WALLET_API_URL=https://wallet-api.unicity.network
+
+# Aggregator gateway API key, passed as oracle.apiKey. The testnet2 key is public,
+# not a secret: it is published in the SDK README's testnet2 endpoints table.
+# A mainnet key is a secret and never goes in a VITE_ variable.
+VITE_AGGREGATOR_API_KEY=sk_...
 
 # NEVER a seed phrase, a private key or an API secret. A VITE_ variable is not
 # configuration the browser keeps to itself: it is compiled into app.js and
@@ -603,7 +618,10 @@ VITE_WALLET_API_URL=https://wallet-api.example.unicity.network
                 a hierarchical deterministic (HD) wallet with multiple addresses.
               </p>
               <ul className="list-disc list-inside text-neutral-600 dark:text-neutral-400 space-y-2 mb-4">
-                <li>No registration or API keys needed</li>
+                <li>
+                  No account registration: the identity is derived from the seed. Payments still need a wallet-api
+                  endpoint and a gateway API key (<code className="text-amber-600 dark:text-amber-400">oracle.apiKey</code>)
+                </li>
                 <li>BIP32 HD wallet with derivation path <code className="text-amber-600 dark:text-amber-400">m/44'/0'/0'</code></li>
                 <li>Multiple addresses from a single seed</li>
                 <li>Identity includes chain pubkey, the Sphere Quests account id (direct address), and optional nametag</li>
@@ -647,9 +665,11 @@ VITE_WALLET_API_URL=https://wallet-api.example.unicity.network
               </ul>
               <p className="text-neutral-600 dark:text-neutral-400 mb-4">
                 A <code className="text-amber-600 dark:text-amber-400">DIRECT://</code> address is the wallet&apos;s Sphere Quests account id, not a payment
-                address: <code className="text-amber-600 dark:text-amber-400">payments.send()</code> and
-                <code className="text-amber-600 dark:text-amber-400"> payments.requests.create()</code> refuse one with
-                <code className="text-amber-600 dark:text-amber-400"> INVALID_RECIPIENT</code>. <code className="text-amber-600 dark:text-amber-400">PROXY://</code> was removed from
+                address. <code className="text-amber-600 dark:text-amber-400">payments.send()</code> refuses one with
+                <code className="text-amber-600 dark:text-amber-400"> INVALID_RECIPIENT</code>.
+                <code className="text-amber-600 dark:text-amber-400"> payments.requests.create()</code> does not throw: it resolves
+                <code className="text-amber-600 dark:text-amber-400"> {'{ success: false, error }'}</code> with the refusal message, so
+                check <code className="text-amber-600 dark:text-amber-400">success</code>. <code className="text-amber-600 dark:text-amber-400">PROXY://</code> was removed from
                 the SDK, and a send to it fails with <code className="text-amber-600 dark:text-amber-400">INVALID_RECIPIENT</code> too.
               </p>
               <CodeBlock
@@ -664,7 +684,8 @@ const addresses = sphere.getActiveAddresses();`}
                 The index is zero-based, so <code className="text-amber-600 dark:text-amber-400">deriveAddress(1)</code> derives the
                 second address. <code className="text-amber-600 dark:text-amber-400">addr.publicKey</code> is its chain pubkey as hex.
                 <code className="text-amber-600 dark:text-amber-400"> switchToAddress(1)</code> makes that address the active one, and
-                <code className="text-amber-600 dark:text-amber-400"> getActiveAddresses()</code> lists every address the wallet tracks.
+                <code className="text-amber-600 dark:text-amber-400"> getActiveAddresses()</code> lists the tracked addresses that are
+                not hidden; <code className="text-amber-600 dark:text-amber-400">getAllTrackedAddresses()</code> includes hidden ones.
               </p>
             </div>
 
@@ -683,7 +704,7 @@ const addresses = sphere.getActiveAddresses();`}
                 <code className="text-amber-600 dark:text-amber-400"> send()</code> accept either form.
               </p>
               <p className="text-neutral-600 dark:text-neutral-400 mb-4">
-                Register a nametag during wallet creation or at any time after it. Once registered it works as a recipient:
+                Register a nametag during wallet creation or at any time after it, one per address. Once registered it works as a recipient:
                 <code className="text-amber-600 dark:text-amber-400"> send()</code> resolves it to the recipient&apos;s chain pubkey for you.
               </p>
               <CodeBlock
@@ -713,7 +734,8 @@ console.log(peer?.chainPubkey);`}
             <div id="token-model" data-section="token-model" className="scroll-mt-24 mb-12">
               <h3 className="text-xl font-semibold mb-4">Token Model</h3>
               <p className="text-neutral-600 dark:text-neutral-400 mb-4">
-                Tokens on Layer 3 are individual cryptographic objects with unique IDs, tracked by the aggregator.
+                Tokens are individual cryptographic objects with unique IDs. The aggregator certifies each state transition, and
+                wallet-api stores and delivers the wallet&rsquo;s tokens.
               </p>
               <ul className="list-disc list-inside text-neutral-600 dark:text-neutral-400 space-y-2 mb-4">
                 <li><strong>Token</strong> - An individual token object with ID, coin type, amount, and state history</li>
@@ -824,8 +846,8 @@ unsub();`}
 
               <h4 className="font-medium text-lg mt-6 mb-3">Example</h4>
               <p className="text-neutral-600 dark:text-neutral-400 mb-4">
-                The first call auto-creates a wallet with a generated mnemonic. The second creates one from a mnemonic you
-                already hold.
+                Either auto-generate a mnemonic, or, on storage that holds no wallet yet, create one from a mnemonic you
+                already hold. The two calls below are alternatives: do not run both against the same providers.
               </p>
               <CodeBlock
                 filename="init.ts"
@@ -836,7 +858,10 @@ import { createWalletApiProviders } from '@unicitylabs/sphere-sdk/impl/shared/wa
 const NETWORK = 'testnet2';
 
 const providers = createWalletApiProviders(
-  createBrowserProviders({ network: NETWORK }),
+  createBrowserProviders({
+    network: NETWORK,
+    oracle: { apiKey: import.meta.env.VITE_AGGREGATOR_API_KEY },
+  }),
   { baseUrl: import.meta.env.VITE_WALLET_API_URL, network: NETWORK },
 );
 
@@ -847,7 +872,7 @@ const { sphere, generatedMnemonic } = await Sphere.init({
   nametag: 'myagent',
 });
 
-// IGNORED if a wallet already exists
+// Alternative, on empty storage. mnemonic is IGNORED if a wallet already exists.
 const { sphere: imported } = await Sphere.init({
   ...providers,
   network: NETWORK,
@@ -885,7 +910,10 @@ const { sphere: imported } = await Sphere.init({
                 filename="example.ts"
                 code={`const NETWORK = 'testnet2';
 const providers = createWalletApiProviders(
-  createBrowserProviders({ network: NETWORK }),
+  createBrowserProviders({
+    network: NETWORK,
+    oracle: { apiKey: import.meta.env.VITE_AGGREGATOR_API_KEY },
+  }),
   { baseUrl: import.meta.env.VITE_WALLET_API_URL, network: NETWORK },
 );
 
@@ -981,7 +1009,13 @@ const available = await sphere.isNametagAvailable('bob');`}
               <ul className="list-disc list-inside text-neutral-600 dark:text-neutral-400 space-y-2 mb-4">
                 <li><code className="text-amber-600 dark:text-amber-400">getNametag()</code> &mdash; the current nametag, <code className="text-amber-600 dark:text-amber-400">'alice' | undefined</code>, with no <code className="text-amber-600 dark:text-amber-400">@</code> prefix</li>
                 <li><code className="text-amber-600 dark:text-amber-400">hasNametag()</code> &mdash; a boolean: whether one is registered</li>
-                <li><code className="text-amber-600 dark:text-amber-400">registerNametag(name)</code> &mdash; registers a new nametag</li>
+                <li>
+                  <code className="text-amber-600 dark:text-amber-400">registerNametag(name)</code>: registers a nametag for the active
+                  address. One nametag per address: it throws <code className="text-amber-600 dark:text-amber-400">ALREADY_INITIALIZED</code> if
+                  the active address already has one (switch to another address first). It throws
+                  <code className="text-amber-600 dark:text-amber-400"> VALIDATION_ERROR</code> if the name is malformed, or if the relay
+                  refuses the binding, for example because the name is taken.
+                </li>
                 <li><code className="text-amber-600 dark:text-amber-400">isNametagAvailable(name)</code> &mdash; a boolean: whether the name is free</li>
               </ul>
             </div>
@@ -1021,7 +1055,7 @@ off<T extends SphereEventType>(type: T, handler: (data: SphereEventMap[T]) => vo
               <ParamTable
                 params={[
                   { name: 'transfer:incoming', type: 'IncomingTransfer', description: 'New incoming transfer. Fungible tokens are in .tokens, NFTs in .coinless' },
-                  { name: 'transfer:updated', type: 'TransferResult', description: 'Outgoing transfer updated (confirmed, delivery pending or failed)' },
+                  { name: 'transfer:updated', type: 'TransferResult', description: "An outgoing transfer changed state: 'submitted' (legs certifying), 'delivered' (done), 'confirmed' with deliveryPending: true (certified, delivery still owed) or 'failed' (a clean failure, nothing certified)" },
                   { name: 'message:dm', type: 'DirectMessage', description: 'Direct message received' },
                   { name: 'payment_request:incoming', type: 'PaymentRequestView', description: 'Payment request received' },
                 ]}
@@ -1084,8 +1118,10 @@ await sphere.destroy();`}
                 <li>
                   <code className="text-amber-600 dark:text-amber-400">exportToJSON()</code> &mdash; returns a
                   <code className="text-amber-600 dark:text-amber-400"> WalletJSON</code> object, not a string, so stringify it before
-                  writing a file. <code className="text-amber-600 dark:text-amber-400">includeMnemonic</code> puts the seed in the
-                  backup, and <code className="text-amber-600 dark:text-amber-400">password</code> encrypts it. Both are optional.
+                  writing a file. It always contains the master private key, and, when the wallet has one, the mnemonic unless you pass
+                  <code className="text-amber-600 dark:text-amber-400"> includeMnemonic: false</code>. Without
+                  <code className="text-amber-600 dark:text-amber-400"> password</code> both are stored in plain text, so treat the file
+                  as the wallet itself.
                 </li>
                 <li>
                   <code className="text-amber-600 dark:text-amber-400">exportToTxt()</code> &mdash; the text export, already a string
@@ -1098,9 +1134,12 @@ await sphere.destroy();`}
                   <code className="text-amber-600 dark:text-amber-400">switchToAddress(1)</code> changes the active address
                 </li>
                 <li>
-                  <code className="text-amber-600 dark:text-amber-400">getWalletInfo()</code> &mdash;
-                  <code className="text-amber-600 dark:text-amber-400"> derivationMode</code> logs
-                  <code className="text-amber-600 dark:text-amber-400"> 'bip32'</code>, and
+                  <code className="text-amber-600 dark:text-amber-400">getWalletInfo()</code>:
+                  <code className="text-amber-600 dark:text-amber-400"> derivationMode</code> is
+                  <code className="text-amber-600 dark:text-amber-400"> 'bip32'</code> for a wallet created or imported from a
+                  mnemonic; a wallet imported from an older backup file can report
+                  <code className="text-amber-600 dark:text-amber-400"> 'wif_hmac'</code> or
+                  <code className="text-amber-600 dark:text-amber-400"> 'legacy_hmac'</code>.
                   <code className="text-amber-600 dark:text-amber-400"> source</code> is
                   <code className="text-amber-600 dark:text-amber-400"> 'mnemonic' | 'file' | 'unknown'</code>
                 </li>
@@ -1284,6 +1323,11 @@ try {
               <p className="text-neutral-600 dark:text-neutral-400 mb-4">
                 Called with no argument it returns every asset. Pass a
                 <code className="text-amber-600 dark:text-amber-400"> coinId</code> to get only that one.
+                <code className="text-amber-600 dark:text-amber-400"> assets()</code> and
+                <code className="text-amber-600 dark:text-amber-400"> tokens()</code> leave out holdings of a claimed coin that
+                have not passed its issuance check yet, or failed it. Read those with
+                <code className="text-amber-600 dark:text-amber-400"> unverifiedAssets()</code> and
+                <code className="text-amber-600 dark:text-amber-400"> unverifiedTokens()</code>; they are shown, never spent.
               </p>
               <CodeBlock
                 filename="balance.ts"
@@ -1319,7 +1363,9 @@ if (result.success) {
               <p className="text-neutral-600 dark:text-neutral-400 mb-4">
                 Returns individual token objects. Optionally filter by coin ID. Synchronous. Coinless (NFT) holdings are never
                 returned here and never counted by <code className="text-amber-600 dark:text-amber-400">assets()</code> — read them with
-                <code className="text-amber-600 dark:text-amber-400"> sphere.payments.coinless()</code>.
+                <code className="text-amber-600 dark:text-amber-400"> sphere.payments.coinless()</code>. Tokens of a claimed coin
+                that have not passed its issuance check yet, or failed it, are left out too: read them with
+                <code className="text-amber-600 dark:text-amber-400"> sphere.payments.unverifiedTokens()</code>.
               </p>
               <CodeBlock code={`tokens(filter?: { coinId?: string }): Token[]`} />
               <CodeBlock
@@ -1414,6 +1460,7 @@ sphere.on('payment_request:incoming', (request) => {
   console.log(\`\${request.senderNametag} requests \${request.amount}\`);
 });
 
+// requests sent TO you; the one created above is not here
 const pending = sphere.payments.requests.list()
   .filter(r => r.status === 'pending');
 
@@ -1425,9 +1472,19 @@ sphere.payments.requests.dismissProcessed();`}
               <ul className="list-disc list-inside text-neutral-600 dark:text-neutral-400 space-y-2 mb-4">
                 <li><code className="text-amber-600 dark:text-amber-400">create(recipient, terms)</code> sends a payment request to a peer</li>
                 <li><code className="text-amber-600 dark:text-amber-400">payment_request:incoming</code> fires for requests sent to you</li>
-                <li><code className="text-amber-600 dark:text-amber-400">list()</code> returns every request, so filter it by <code className="text-amber-600 dark:text-amber-400">status</code> yourself</li>
+                <li>
+                  <code className="text-amber-600 dark:text-amber-400">list()</code> returns the payment requests other wallets sent to you,
+                  newest first. Filter it by <code className="text-amber-600 dark:text-amber-400">status</code> yourself. A request you
+                  created with <code className="text-amber-600 dark:text-amber-400">create()</code> never appears in it, and
+                  <code className="text-amber-600 dark:text-amber-400"> sphere.payments.requests</code> has no read for the status of
+                  your own outgoing requests, so track those yourself, for example by watching
+                  <code className="text-amber-600 dark:text-amber-400"> transfer:incoming</code> for the payment
+                </li>
                 <li><code className="text-amber-600 dark:text-amber-400">pay(requestId)</code> settles one, <code className="text-amber-600 dark:text-amber-400">decline(requestId)</code> rejects it</li>
-                <li><code className="text-amber-600 dark:text-amber-400">dismissProcessed()</code> clears the paid, rejected and expired requests from the list</li>
+                <li>
+                  <code className="text-amber-600 dark:text-amber-400">dismissProcessed()</code> hides paid, rejected and expired requests
+                  on this Sphere instance only: a new instance rebuilds the list from the server and they return
+                </li>
               </ul>
             </div>
           </section>
@@ -1734,16 +1791,14 @@ await chat.leaveGroup('group-id');`}
                 </p>
                 <p className="text-sm text-neutral-700 dark:text-neutral-300 mb-3">
                   <strong>A localhost URL will not get that far.</strong> The CDN in front of
-                  <code className="text-amber-600 dark:text-amber-400"> sphere.unicity.network</code> rejects any request
-                  whose query string contains <code className="text-amber-600 dark:text-amber-400">localhost</code> or
-                  <code className="text-amber-600 dark:text-amber-400"> 127.0.0.1</code> with a
-                  <strong> 403</strong> and its own error page, before the request reaches the wallet at all. Measured with
-                  <code className="text-amber-600 dark:text-amber-400"> curl</code> on 2026-09-17: the same routes return
-                  <strong> 200</strong> without those substrings
-                  (<code className="text-amber-600 dark:text-amber-400">/connect</code>,
-                  <code className="text-amber-600 dark:text-amber-400"> /connect?origin=…</code> and
-                  <code className="text-amber-600 dark:text-amber-400"> /agents/custom?url=…</code> all answered 200), and
-                  403 with them, on every route tried and regardless of request headers. It is a rule about local URLs in
+                  <code className="text-amber-600 dark:text-amber-400"> sphere.unicity.network</code> answers
+                  <strong> 403</strong> with its own error page, before the request reaches the wallet at all, to any request
+                  whose query string carries a URL pointing at localhost, a loopback address or a private network address
+                  (for example <code className="text-amber-600 dark:text-amber-400">http://localhost:5173</code>,
+                  <code className="text-amber-600 dark:text-amber-400"> https://127.0.0.1</code> or
+                  <code className="text-amber-600 dark:text-amber-400"> https://192.168.1.5</code>, URL-encoded or not). Checked with
+                  <code className="text-amber-600 dark:text-amber-400"> curl</code> on 2026-12-02: the same routes answer
+                  <strong> 200</strong> for a public https URL, such as a tunnel&rsquo;s. It is a rule about local URLs in
                   the query, not something specific to Connect or to the popup path.
                 </p>
                 <p className="text-sm text-neutral-700 dark:text-neutral-300">
@@ -1781,14 +1836,22 @@ const { client, connection, disconnect } = await autoConnect({
 });`}
               />
               <p className="text-neutral-600 dark:text-neutral-400 mb-4">
-                <code className="text-amber-600 dark:text-amber-400">dapp.icon</code> is shown in the wallet approval dialog.
+                <code className="text-amber-600 dark:text-amber-400">dapp.icon</code> is sent in the handshake, but the approval
+                dialog does not show it. That dialog shows your transport-verified origin as the only identity, with the name,
+                description and URL you send placed behind a disclosure that labels them as your own claims. After the user
+                approves, the icon appears in the wallet&rsquo;s Connected Sites list.
               </p>
               <p className="text-neutral-600 dark:text-neutral-400 mb-4">
-                <code className="text-amber-600 dark:text-amber-400">network</code> is required. The wallet&rsquo;s
-                compatibility gate treats a missing or mismatched network as
-                <code className="text-amber-600 dark:text-amber-400"> INCOMPATIBLE_NETWORK</code> (4008) and refuses the
-                handshake before any UI appears. Take the id from the
-                <code className="text-amber-600 dark:text-amber-400"> SPHERE_NETWORKS</code> table so it cannot drift:
+                <code className="text-amber-600 dark:text-amber-400">network</code> is required. A handshake that declares no
+                network, or a network id the wallet does not know, is refused with
+                <code className="text-amber-600 dark:text-amber-400"> INCOMPATIBLE_NETWORK</code> (4008) before any prompt. If you
+                declare a known network other than the one the wallet is on, and this deployment serves it, the hosted wallet
+                may ask the user whether to switch. Your handshake is still refused with 4008 whatever they answer, so a 4008
+                does not prove the user said no, and a slow answer can reach you as a
+                <code className="text-amber-600 dark:text-amber-400"> {"'Connection timeout'"}</code> error instead. If they
+                accept, the wallet switches networks and reloads; connect again after that (in iframe mode your page reloads
+                with the wallet). A silent handshake, a locked wallet or a declined prompt gets the 4008 and no switch. Take
+                the id from the <code className="text-amber-600 dark:text-amber-400">SPHERE_NETWORKS</code> table so it cannot drift:
                 <code className="text-amber-600 dark:text-amber-400"> SPHERE_NETWORKS.testnet2</code> or
                 <code className="text-amber-600 dark:text-amber-400"> SPHERE_NETWORKS.mainnet</code>.
               </p>
@@ -1798,6 +1861,34 @@ const { client, connection, disconnect } = await autoConnect({
                 <code className="text-amber-600 dark:text-amber-400"> {'<walletUrl>'}/connect?origin={'<your origin>'}</code>.
                 Passing it is harmless. It is not what makes the iframe path work &mdash; that needs Sphere to frame your page.
               </p>
+              <div className="my-4 p-4 rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10">
+                <p className="text-sm text-neutral-700 dark:text-neutral-300 mb-3">
+                  <strong>In iframe mode autoConnect trusts whichever page frames your dApp.</strong> The client posts to
+                  <code className="text-amber-600 dark:text-amber-400"> &apos;*&apos;</code> and only checks that a message came from
+                  <code className="text-amber-600 dark:text-amber-400"> window.parent</code>, not its origin, and
+                  <code className="text-amber-600 dark:text-amber-400"> autoConnect</code> has no option to change that. Any site that
+                  frames your dApp can answer the handshake and send back fake identities or intent results. Never treat an
+                  identity or an intent result received over Connect as proof: verify payments on your server.
+                </p>
+                <p className="text-sm text-neutral-700 dark:text-neutral-300">
+                  To run only inside the hosted wallet, send
+                  <code className="text-amber-600 dark:text-amber-400"> Content-Security-Policy: frame-ancestors https://sphere.unicity.network</code>,
+                  or build the client yourself with the parent&rsquo;s origin pinned:
+                </p>
+                <CodeBlock
+                  filename="connect-pinned.ts"
+                  code={`import { ConnectClient, SPHERE_NETWORKS } from '@unicitylabs/sphere-sdk/connect';
+import { PostMessageTransport } from '@unicitylabs/sphere-sdk/connect/browser';
+
+const client = new ConnectClient({
+  transport: PostMessageTransport.forClient({ targetOrigin: 'https://sphere.unicity.network' }),
+  dapp: { name: 'My App', url: location.origin },
+  network: SPHERE_NETWORKS.testnet2,
+  permissions: ['identity:read', 'balance:read', 'transfer:request', 'events:subscribe'],
+});
+const connection = await client.connect();`}
+                />
+              </div>
               <p className="text-neutral-600 dark:text-neutral-400 mb-4">
                 Ask for exactly the scopes this file uses. Every query, intent and event subscription below maps to one:
               </p>
@@ -1854,8 +1945,23 @@ const result = await client.intent('send', {
               <p className="text-neutral-600 dark:text-neutral-400 mb-4">
                 The result is
                 <code className="text-amber-600 dark:text-amber-400"> {'{ success: true, transferId?: string, status: string, deliveryPending: boolean }'}</code>.
-                <code className="text-amber-600 dark:text-amber-400"> deliveryPending: true</code> means the spend is final
-                on-chain and the recipient&rsquo;s delivery is queued; it retries automatically. Never re-send it.
+                <code className="text-amber-600 dark:text-amber-400"> status</code>
+                <code className="text-amber-600 dark:text-amber-400"> &apos;delivered&apos;</code> means the payment is final and landed.
+                <code className="text-amber-600 dark:text-amber-400"> status</code>
+                <code className="text-amber-600 dark:text-amber-400"> &apos;confirmed&apos;</code> with
+                <code className="text-amber-600 dark:text-amber-400"> deliveryPending: true</code> means it is final on-chain and
+                delivery to the recipient retries automatically.
+                <code className="text-amber-600 dark:text-amber-400"> status</code>
+                <code className="text-amber-600 dark:text-amber-400"> &apos;pending&apos;</code> (also with
+                <code className="text-amber-600 dark:text-amber-400"> deliveryPending: true</code>) means the wallet could not settle the
+                outcome yet: the payment may still be completing, may have gone out only in part, or may have failed and be in
+                the middle of being cancelled. Never treat <code className="text-amber-600 dark:text-amber-400">&apos;pending&apos;</code> as
+                paid, and never re-send in any of these cases. Reconcile against
+                <code className="text-amber-600 dark:text-amber-400"> transferId</code> (when present) or your own backend before you
+                credit the order. A clean failure is rejected with
+                <code className="text-amber-600 dark:text-amber-400"> TRANSFER_FAILED</code> (4102). A send the wallet declines because
+                a matching payment is still completing is rejected with
+                <code className="text-amber-600 dark:text-amber-400"> USER_REJECTED</code> (4003).
               </p>
               <p className="text-neutral-600 dark:text-neutral-400 mb-4">
                 A lock is a state, not a teardown. The session is still alive: do not disconnect, do not clear your saved
@@ -2052,8 +2158,8 @@ const txt = sphere.exportToTxt();`}
               />
               <p className="text-neutral-600 dark:text-neutral-400 mt-4">
                 The mnemonic is the most important backup.
-                <code className="text-amber-600 dark:text-amber-400"> exportToJSON()</code> wraps it in the addresses and
-                the wallet metadata; <code className="text-amber-600 dark:text-amber-400">exportToTxt()</code> writes a
+                <code className="text-amber-600 dark:text-amber-400"> exportToJSON()</code> wraps it in the addresses, the
+                master private key and the wallet metadata; <code className="text-amber-600 dark:text-amber-400">exportToTxt()</code> writes a
                 plain-text backup, and takes the same <code className="text-amber-600 dark:text-amber-400">password</code> and
                 <code className="text-amber-600 dark:text-amber-400"> addressCount</code> options.
               </p>
@@ -2078,10 +2184,11 @@ const txt = sphere.exportToTxt();`}
                 code={`const NETWORK = 'testnet2';
 
 const phrase = mnemonicInput.value.trim();
-const { sphere } = await Sphere.init({
+const sphere = await Sphere.import({
   ...providers,
   network: NETWORK,
   mnemonic: phrase,
+  overwrite: userConfirmedReplacement,
 });
 
 const fromJson = await Sphere.importFromJSON({
@@ -2100,13 +2207,20 @@ const fromLegacy = await Sphere.importFromLegacyFile({
 });`}
               />
               <p className="text-neutral-600 dark:text-neutral-400 mt-4">
-                Since 0.17.4 an import over a storage that already holds a wallet is refused with
-                <code className="text-amber-600 dark:text-amber-400"> ALREADY_INITIALIZED</code>, and that wallet is left
-                untouched. <code className="text-amber-600 dark:text-amber-400">importFromJSON</code> returns that
-                refusal as <code className="text-amber-600 dark:text-amber-400">{'{ success: false, error }'}</code>; the
-                other paths reject. Pass <code className="text-amber-600 dark:text-amber-400">overwrite: true</code> only
-                after the user has confirmed the replacement &mdash; the old wallet is erased before the new one is
-                brought up, and it is not restored if that fails.
+                <code className="text-amber-600 dark:text-amber-400">Sphere.import()</code>,
+                <code className="text-amber-600 dark:text-amber-400"> Sphere.importFromJSON()</code> and
+                <code className="text-amber-600 dark:text-amber-400"> Sphere.importFromLegacyFile()</code> refuse a storage that
+                already holds a wallet with <code className="text-amber-600 dark:text-amber-400">ALREADY_INITIALIZED</code> (since
+                0.17.4) and leave that wallet untouched. <code className="text-amber-600 dark:text-amber-400">importFromJSON()</code>,
+                and <code className="text-amber-600 dark:text-amber-400">importFromLegacyFile()</code> given an
+                <code className="text-amber-600 dark:text-amber-400"> exportToJSON()</code> file, return the refusal as
+                <code className="text-amber-600 dark:text-amber-400"> {'{ success: false, error }'}</code>.
+                <code className="text-amber-600 dark:text-amber-400"> import()</code> and the other legacy formats reject.
+                <code className="text-amber-600 dark:text-amber-400"> Sphere.init()</code> is not a restore path: over an existing
+                wallet it loads that wallet, ignores <code className="text-amber-600 dark:text-amber-400">mnemonic</code> and returns
+                <code className="text-amber-600 dark:text-amber-400"> created: false</code>. Pass
+                <code className="text-amber-600 dark:text-amber-400"> overwrite: true</code> only after the user has confirmed the
+                replacement: the old wallet is erased before the new one is brought up, and it is not restored if that fails.
               </p>
               <p className="text-neutral-600 dark:text-neutral-400 mt-4">
                 <code className="text-amber-600 dark:text-amber-400">importFromLegacyFile</code> reads the older backup
@@ -2127,8 +2241,9 @@ const fromLegacy = await Sphere.importFromLegacyFile({
             <div id="example-payment" data-section="example-payment" className="scroll-mt-24 mb-12">
               <h3 className="text-xl font-semibold mb-4">Simple Payment</h3>
               <p className="text-neutral-600 dark:text-neutral-400 mb-4">
-                A minimal example: initialize, check balance, send tokens, listen for incoming transfers.
-                A brand-new wallet holds nothing, so the example stops before sending until there is a balance.
+                A minimal example: initialize, listen for incoming transfers, check balance, then send.
+                A brand-new wallet holds nothing, so on a first run the example only listens; run it again once tokens
+                have arrived.
               </p>
               <CodeBlock
                 filename="simple-payment.ts"
@@ -2140,7 +2255,10 @@ const NETWORK = 'testnet2';
 
 async function main() {
   const providers = createWalletApiProviders(
-    createBrowserProviders({ network: NETWORK }),
+    createBrowserProviders({
+      network: NETWORK,
+      oracle: { apiKey: import.meta.env.VITE_AGGREGATOR_API_KEY },
+    }),
     { baseUrl: import.meta.env.VITE_WALLET_API_URL, network: NETWORK },
   );
   const { sphere, created, generatedMnemonic } = await Sphere.init({
@@ -2151,6 +2269,10 @@ async function main() {
   if (created && generatedMnemonic) {
     console.log('New wallet — save this phrase:', generatedMnemonic);
   }
+
+  sphere.on('transfer:incoming', (transfer) => {
+    console.log('Received tokens:', transfer.tokens);
+  });
 
   const assets = await sphere.payments.assets();
   console.log('Balances:');
@@ -2171,10 +2293,6 @@ async function main() {
     if (isPossiblyCommittedSendOutcome(err)) await sphere.payments.resumeNow();
     else throw err;
   }
-
-  sphere.on('transfer:incoming', (transfer) => {
-    console.log('Received tokens:', transfer.tokens);
-  });
 }
 
 main();`}

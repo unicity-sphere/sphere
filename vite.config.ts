@@ -56,10 +56,11 @@ export default defineConfig(({ mode }) => {
     },
   };
 
-  // Subscription gateway (SGW): /api/paymento/* (the Paymento store endpoints)
-  // sends no CORS headers, so the wallet reaches it through this same-origin
-  // proxy in dev/preview (set VITE_SUBSCRIPTION_API_URL=/sgw, the default).
-  // Target is the aggregator-subscription repo's local docker-compose stack.
+  // Subscription gateway (SGW): only for a LOCAL SGW stack. Set
+  // VITE_SUBSCRIPTION_API_URL=/sgw to reach it through this same-origin proxy.
+  // Unset (the default), the wallet calls the network's own gateway directly,
+  // which serves CORS. Target is the aggregator-subscription repo's local
+  // docker-compose stack.
   const sgwProxy = {
     '/sgw': {
       target: env.SGW_PROXY_TARGET || 'http://127.0.0.1:8080',
