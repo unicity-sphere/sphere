@@ -100,6 +100,16 @@ export default defineConfig(({ mode }) => {
             next();
           });
         },
+        // A build that must stay out of search (the GitHub Pages branch previews set
+        // VITE_SEO_NOINDEX) says so in the HTML itself: Pages cannot send an
+        // X-Robots-Tag header, and its robots.txt lives at the github.io root, outside
+        // this repo. The app also marks every route noindex at runtime
+        // (src/config/seo.ts); this covers crawlers that do not run JS.
+        transformIndexHtml(html) {
+          if (env.VITE_SEO_NOINDEX !== 'true') return html;
+          // After the charset declaration, which has to stay the first thing in <head>.
+          return html.replace(/<meta charset="[^"]*"\s*\/?>/i, '$&\n    <meta name="robots" content="noindex, nofollow" />');
+        },
         closeBundle() {
           // Move index.html from dist/src/ to dist/ after build
           const srcHtml = path.resolve(__dirname, 'dist/src/index.html');

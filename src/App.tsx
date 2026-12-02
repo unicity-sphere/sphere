@@ -9,6 +9,9 @@ import { DesktopShell } from './components/desktop/DesktopShell';
 import { useSphereEvents } from './sdk';
 import { trackPageView } from './services/telemetry';
 import { AnnouncementsUIProvider } from './contexts';
+import { metaForLocation } from './config/seo';
+import { usePageMeta } from './hooks/usePageMeta';
+import { NotFoundPage } from './pages/NotFoundPage';
 
 // Retry wrapper: auto-reload page once on chunk load failure (stale deployment)
 function lazyWithRetry(importFn: () => Promise<{ default: React.ComponentType }>) {
@@ -62,6 +65,9 @@ export function AppRoutes() {
         <Route path="/about" element={<Suspense fallback={<LazyFallback />}><AboutPage /></Suspense>} />
         <Route path="/explore" element={<Suspense fallback={<LazyFallback />}><ExplorePage /></Suspense>} />
         <Route path="/apps/:slug" element={<Suspense fallback={<LazyFallback />}><ProjectPage /></Suspense>} />
+        {/* Unknown paths used to render nothing at all: a blank page with no way back,
+            served by nginx with 200. RouteMeta marks it noindex (src/config/seo.ts). */}
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
   );
@@ -77,11 +83,23 @@ function usePageViewTelemetry(): void {
   useEffect(() => { trackPageView(pathname); }, [pathname]);
 }
 
+/**
+ * Title, description, robots and canonical for the current route. Rendered BEFORE
+ * the routes on purpose: sibling effects run in order, so a page that overrides
+ * the route default (ProjectPage, with the project's own name) applies after it.
+ */
+function RouteMeta(): null {
+  const { pathname, search } = useLocation();
+  usePageMeta(metaForLocation(pathname, search));
+  return null;
+}
+
 export default function App() {
   useSphereEvents();
   usePageViewTelemetry();
   return (
     <AnnouncementsUIProvider>
+      <RouteMeta />
       <AppRoutes />
     </AnnouncementsUIProvider>
   );

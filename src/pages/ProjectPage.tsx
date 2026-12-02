@@ -1,4 +1,4 @@
-import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { ArrowLeft, ExternalLink, Users, Target, Trophy, Globe, Check, Download, X, ChevronDown, ChevronLeft, ChevronRight, Star, Flag, MessageCircle } from 'lucide-react';
@@ -18,6 +18,11 @@ import { isHttpsUrl } from '../utils/isHttpsUrl';
 import { isStandalone, isChatAgent, hasQuestSurface, supportsQuests, PROJECT_TYPES } from '../utils/isStandalone';
 import { copyToClipboard } from '../utils/copyToClipboard';
 import { truncateId, stripDirectScheme } from '../utils/identifiers';
+import { isNotFound } from '../services/marketplaceApi';
+import { useMaintenanceStatus } from '../hooks/useMaintenanceStatus';
+import { MaintenanceScreen } from '../components/MaintenanceScreen';
+import { metaForLocation, projectMeta, NOT_FOUND } from '../config/seo';
+import { usePageMeta } from '../hooks/usePageMeta';
 
 // ── Helpers ──────────────────────────────────────────────────────────
 type MediaItem = { type: string; url: string; caption?: string };
@@ -228,7 +233,22 @@ export function ProjectPage() {
   const { sphere } = useSphereContext();
   const { openTab } = useDesktopState();
   const { isInstalled, toggle } = useInstalledProjects();
-  const { data: project, isLoading } = useProject(slug ?? '', isPreview || undefined);
+  const { data: project, error: projectError } = useProject(slug ?? '', isPreview || undefined);
+  const { data: maintenance } = useMaintenanceStatus();
+  const location = useLocation();
+  // Only an API 404 is "not found". The query is DISABLED until the maintenance
+  // status has answered (useMarketplaceEnabled), and a disabled query is neither
+  // loading nor errored: keying "not found" on `!project` showed it on every cold
+  // load and through maintenance, and a crawler would have read it as the page.
+  const notFound = isNotFound(projectError);
+  const routeMeta = metaForLocation(location.pathname, location.search);
+  usePageMeta(
+    project
+      ? { ...routeMeta, ...projectMeta(project) }
+      : notFound
+        ? { ...routeMeta, title: NOT_FOUND.title, description: NOT_FOUND.description, index: false, canonical: null }
+        : null,
+  );
   const installed = slug ? isInstalled(slug) : false;
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const myAddress = sphere?.identity?.directAddress ?? null;
@@ -289,7 +309,11 @@ export function ProjectPage() {
     navigate(`/agents/custom?url=${encodeURIComponent(project.appUrl)}`);
   };
 
-  if (isLoading) {
+  if (maintenance?.enabled) {
+    return <MaintenanceScreen message={maintenance.message} />;
+  }
+
+  if (!project && !projectError) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="w-8 h-8 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" />
@@ -300,7 +324,9 @@ export function ProjectPage() {
   if (!project) {
     return (
       <div className="text-center py-20">
-        <p className="text-neutral-400 dark:text-white/35">Project not found</p>
+        <p className="text-neutral-400 dark:text-white/35">
+          {notFound ? 'Project not found' : 'This project could not be loaded. Try again later.'}
+        </p>
         <Link to="/explore" className="text-orange-500 dark:text-brand-orange text-sm mt-2 inline-block hover:underline">Back to Explore</Link>
       </div>
     );

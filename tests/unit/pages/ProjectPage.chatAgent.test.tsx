@@ -21,6 +21,11 @@ vi.mock('../../../src/hooks/useMarketplace', () => ({
 // (untruncated, unstripped) address is what actually gets copied — the
 // truncation is display-only.
 vi.mock('../../../src/utils/copyToClipboard', () => ({ copyToClipboard }));
+// ProjectPage shows the maintenance screen while sphere-api is under maintenance;
+// these suites render the normal page.
+vi.mock('../../../src/hooks/useMaintenanceStatus', () => ({
+  useMaintenanceStatus: () => ({ data: { enabled: false, message: null, updatedAt: null } }),
+}));
 vi.mock('../../../src/hooks/useDesktopState', () => ({
   useDesktopState: () => ({ openTab: vi.fn() }),
 }));

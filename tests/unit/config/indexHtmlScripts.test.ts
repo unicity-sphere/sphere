@@ -67,9 +67,21 @@ describe('index.html script origins', () => {
     // A CSP cannot distinguish our inline block from an injected one, so allowing
     // 'unsafe-inline' would make the policy meaningless on an origin holding a seed.
     // Both former inline blocks live in public/boot.js.
+    // The one exception is JSON-LD: a data block (type="application/ld+json") is never
+    // executed, so script-src does not govern it. Exactly that type, nothing looser:
+    // "text/javascript", "module" or a typo like "application/json+ld" still fail.
     const inline = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)]
-      .filter(([, attrs, body]) => !/\bsrc=/.test(attrs) && body.trim() !== '');
+      .filter(([, attrs, body]) => !/\bsrc=/.test(attrs) && body.trim() !== '')
+      .filter(([, attrs]) => !/^\s*type="application\/ld\+json"\s*$/.test(attrs));
     expect(inline).toEqual([]);
+  });
+
+  it('carries structured data that parses as JSON', () => {
+    const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+    expect(blocks).toHaveLength(1);
+    const data = JSON.parse(blocks[0][1]) as { '@context': string; '@graph': { '@type': string }[] };
+    expect(data['@context']).toBe('https://schema.org');
+    expect(data['@graph'].map((n) => n['@type'])).toEqual(['WebSite', 'WebApplication', 'Organization']);
   });
 
   it('loads boot.js before the module bundle', () => {
