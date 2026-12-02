@@ -10,6 +10,7 @@ import { CertificateCard } from './CertificateCard';
 import { CommitmentCard } from './CommitmentCard';
 import { Field, HashValue } from './HashValue';
 import { useBlockCertificate, useBlockDetail, type BlockState } from './useBlockDetail';
+import { useModalDialog } from '../useModalDialog';
 
 /** What the inspector can show: a block (perhaps opened on one of its commitments), or why a link can't open one. */
 export type BlockModalState = Extract<BlockLinkState, { kind: 'open' | 'invalid' }>;
@@ -59,35 +60,8 @@ export default function BlockModal({ state, client, shardIds, newestIndex, onNav
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Modal: the page behind is inert while it is open, and focus returns to whatever opened it.
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const page = document.getElementById('root');
-    const wasInert = page?.inert ?? false;
-    if (page) page.inert = true;
-    dialog.current?.focus();
-    return () => {
-      if (page) page.inert = wasInert;
-      opener?.focus();
-    };
-  }, []);
-
-  /** Tab cycles within the dialog. */
-  const trapTab = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'Tab' || !dialog.current) return;
-    const focusable = [...dialog.current.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')];
-    if (focusable.length === 0) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    const active = document.activeElement;
-    if (event.shiftKey && (active === first || active === dialog.current)) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
+  // Modal: the page behind is inert while it is open, Tab stays inside, and focus returns to whatever opened it.
+  const trapTab = useModalDialog(dialog);
 
   const shardNumber = link ? displayShardId(link.shardId, shardIds.length > 0 ? shardIds : [link.shardId]) : null;
   const title = link ? `Shard ${shardNumber} · Block #${formatInteger(link.index)}` : 'Can’t open this block';

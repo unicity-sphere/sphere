@@ -72,7 +72,7 @@ function Location() {
   return <output data-testid="location">{location.search}</output>;
 }
 
-function renderAt(url: string) {
+function renderAt(url: string, container?: HTMLElement) {
   return render(
     <MemoryRouter initialEntries={[url]}>
       <Routes>
@@ -87,6 +87,7 @@ function renderAt(url: string) {
         />
       </Routes>
     </MemoryRouter>,
+    container ? { container } : undefined,
   );
 }
 
@@ -160,6 +161,33 @@ describe('NetworkPage block links', () => {
     expect(await screen.findByText('Couldn’t reach the gateway: get_inclusion_proof.v2 timed out')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByRole('heading', { name: /Shard 3 · Block #9,073,358/ })).toBeTruthy();
+  });
+
+  it('keeps the page inert from the lookup notice through the inspector, and frees it on close', async () => {
+    const root = document.createElement('div');
+    root.id = 'root';
+    document.body.appendChild(root);
+    try {
+      lookups.splice(0, lookups.length, () => ({ status: 'included', block: 9073358 }));
+      renderAt(`/network?network=testnet2&commitment=${STATE}`, root);
+      expect(root.inert).toBe(true);
+      expect(await screen.findByRole('heading', { name: /Shard 3 · Block #9,073,358/ })).toBeTruthy();
+      expect(root.inert).toBe(true);
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(root.inert).toBe(false);
+    } finally {
+      root.remove();
+    }
+  });
+
+  it('Escape closes the lookup notice', async () => {
+    lookups.splice(0, lookups.length, () => ({ status: 'unknown', block: null }));
+    renderAt(`/network?network=testnet2&commitment=${STATE}`);
+    await screen.findByText('No commitment with this state ID is certified on Testnet.');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByTestId('location').textContent).toBe('?network=testnet2');
   });
 
   it('a page without a block link shows no inspector', () => {
