@@ -234,7 +234,7 @@ export function ExplorePage() {
             transition={{ delay: 0.1 }}
             className="text-base sm:text-lg text-neutral-500 dark:text-white/65 max-w-xl mx-auto leading-relaxed"
           >
-            Games, DeFi, tools and agents — all running on the Sphere SDK.
+            Games, DeFi, tools and agents built for Unicity.
           </motion.p>
 
           {/* Catalog-wide totals — computed from every EXPLORE_TABS type summed
@@ -490,7 +490,7 @@ export function ExplorePage() {
           {/* Description + CTA */}
           <div className="relative mt-8 sm:mt-12 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-6">
             <p className="text-neutral-500 dark:text-white/55 text-sm sm:text-base leading-relaxed max-w-md">
-              Register your project, ship quests, and plug into wallets and chat — all from one portal.
+              Register your project, ship quests, and plug into wallets and chat, all from one portal.
             </p>
             <a
               href={DEV_PORTAL_URL}

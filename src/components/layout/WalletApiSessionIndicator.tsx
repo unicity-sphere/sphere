@@ -24,7 +24,7 @@ export function WalletApiSessionIndicator() {
   if (status === 'offline') {
     return (
       <HeaderTooltip
-        label="Wallet API unreachable — assets are unavailable until the connection recovers"
+        label="Wallet API unreachable. Assets are unavailable until the connection recovers."
       >
         <div className="relative flex items-center gap-1.5 px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-lg sm:rounded-xl bg-red-500/10">
           <span className="relative">
@@ -44,7 +44,7 @@ export function WalletApiSessionIndicator() {
   if (status === 'degraded') {
     return (
       <HeaderTooltip
-        label="Realtime updates paused — reconnecting. Changes from other windows may be delayed."
+        label="Realtime updates paused, reconnecting. Changes from other windows may be delayed."
       >
         <div className="relative flex items-center gap-1.5 px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-lg sm:rounded-xl bg-amber-500/10">
           <span className="relative">

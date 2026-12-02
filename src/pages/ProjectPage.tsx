@@ -326,7 +326,7 @@ export function ProjectPage() {
       {/* Preview mode banner */}
       {isPreview && (
         <div className="mx-4 sm:mx-6 mt-2 mb-2 px-4 py-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-500 text-sm font-medium text-center">
-          Preview Mode — this is how your project will appear in the marketplace
+          Preview mode: this is how your project will appear in the marketplace.
         </div>
       )}
       {/* Banner — ratio pinned so the crop is identical on every screen. A fixed
@@ -453,7 +453,9 @@ export function ProjectPage() {
             )}
           <div className="flex gap-2 shrink-0 flex-wrap">
             {project.type === PROJECT_TYPES.SKILL ? (
-              /* Skill: Install to Astrid */
+              /* Skill: save it to the user's installed list. This only records
+                 the slug (localStorage + sphere-api installed apps); nothing
+                 here reaches an Astrid runtime, so the label must not say so. */
               <button
                 onClick={() => slug && toggle(slug)}
                 className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-sm transition-all cursor-pointer ${
@@ -462,7 +464,7 @@ export function ProjectPage() {
                     : 'bg-violet-500 hover:bg-violet-600 text-white shadow-lg shadow-violet-500/20'
                 }`}
               >
-                {installed ? <><Check className="w-4 h-4" /> Installed</> : <><Download className="w-4 h-4" /> Install to Astrid</>}
+                {installed ? <><Check className="w-4 h-4" /> Saved</> : <><Download className="w-4 h-4" /> Save skill</>}
               </button>
             ) : isStandalone(project) ? (
               /* Standalone: Add to Desktop, then the repository link in place

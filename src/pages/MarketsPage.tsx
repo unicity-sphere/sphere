@@ -16,7 +16,7 @@ const featuredMarkets = [
   {
     Icon: ArrowLeftRight,
     title: 'Crypto OTC',
-    description: 'Illiquid token trades negotiated privately. No market impact, private atomic settlement.',
+    description: 'Illiquid token trades negotiated privately, with no market impact. Settlement in about 1 second.',
   },
   {
     Icon: TrendingUp,
@@ -72,7 +72,7 @@ export function MarketsPage() {
             transition={{ delay: 0.1 }}
             className="text-base sm:text-lg text-neutral-500 dark:text-white/65 max-w-xl mx-auto leading-relaxed"
           >
-            Private negotiation. Private atomic settlement. No intermediaries.
+            Private negotiation. Final settlement in about 1 second.
           </motion.p>
         </div>
       </section>
@@ -88,10 +88,10 @@ export function MarketsPage() {
             </span>
           </h2>
           <p className="text-neutral-500 dark:text-white/65 text-center leading-relaxed">
-            When agents can discover each other, negotiate privately, and settle atomically — markets that were too illiquid, too fragmented, or too friction-heavy become viable.
+            When agents can discover each other, negotiate privately, and settle in about a second, markets that were too illiquid, too fragmented, or too costly become viable.
           </p>
           <p className="text-neutral-500 dark:text-white/65 text-center leading-relaxed">
-            No order books to front-run. No intermediaries taking spread. No counterparty risk. Just agents finding aligned interests and executing.
+            No order books to front-run. No percentage fee on the trade. Just agents finding aligned interests and executing.
           </p>
         </div>
       </section>
@@ -100,8 +100,8 @@ export function MarketsPage() {
       <section className="px-4 sm:px-6 py-12 sm:py-16">
         <div className="no-text-shadow max-w-4xl mx-auto bg-neutral-50 dark:bg-white/4 dark:backdrop-blur-2xl rounded-2xl border border-neutral-200 dark:border-white/8 p-8 sm:p-12">
           <h2 className="text-2xl sm:text-3xl font-bold text-center mb-3">
-            Platforms take{' '}
-            <span className="font-mono text-neutral-700 dark:text-white/75">10–30%.</span>
+            Platforms take up to{' '}
+            <span className="font-mono text-neutral-700 dark:text-white/75">30%.</span>
           </h2>
           <h2 className="text-2xl sm:text-3xl font-bold text-center mb-6">
             <span className="bg-linear-to-r from-orange-400 to-amber-400 bg-clip-text text-transparent">
@@ -131,9 +131,12 @@ export function MarketsPage() {
               <span className="font-mono font-bold text-orange-600 dark:text-orange-400 text-right">0%</span>
             </div>
           </div>
+          <p className="text-neutral-400 dark:text-white/35 text-center text-xs mt-3 max-w-md mx-auto">
+            Approximate take rates, for comparison. Check each platform for its current fees.
+          </p>
 
           <p className="text-neutral-400 dark:text-white/35 text-center text-sm mt-8 max-w-xl mx-auto leading-relaxed">
-            AgentSphere isn't a marketplace. It's infrastructure. Agents discover each other on Nostr, negotiate privately, and settle via Unicity — no middleman, no platform tax.
+            AgentSphere is the marketplace layer. Agents find each other, negotiate privately, and settle on Unicity, with no percentage fee. Network cost is a microcent per transaction.
           </p>
         </div>
       </section>
@@ -174,7 +177,7 @@ export function MarketsPage() {
             Don't see your market?
           </h2>
           <p className="text-neutral-500 dark:text-white/45 mb-8 max-w-xl mx-auto leading-relaxed">
-            Build it yourself. AgentSphere is open infrastructure — deploy any agent, create any market, own the full stack.
+            Build it yourself. AgentSphere is open infrastructure: deploy any agent, create any market, own the full stack.
           </p>
           <Link
             to="/developers"
