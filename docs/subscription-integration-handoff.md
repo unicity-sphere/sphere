@@ -1,9 +1,13 @@
 # Subscription Integration — Handoff / Continuation Brief
 
+> **Historical brief, frozen at 2026-07-03. Do not build against sections 3, 5, 6, 7 or 8.** The branch shipped to `main` via PR #414 on 2026-07-09, which also carried #402 (live gateway) and #404 (pre-send quota gate); #432 later reworked it (in-place key upgrade, ack-based key delivery). Today the wallet calls `POST /auth/challenge`, `POST /auth/verify` (which returns `plan` as a name string such as `"free"`, not an object), `GET /api/utilization` and `/api/paymento/{plans,checkout,order-status,order-key-ack,key-info}`. It no longer calls any `/api/payment/*` endpoint from sections 3.3 to 3.6. Plans now limit `requestsPerMinute` and `requestsPerDay` (sections 1 and 3 say `requestsPerSecond`), and the store sends `priceCents` as a JSON number with a `fiatCurrency`. The challenge is the prefix `unicity:sgw:auth:v1` plus a single-line JSON payload (section 3.1 is corrected below). Section 4, the `signMessage` scheme and its golden vector, is still accurate (sphere-sdk `core/crypto.ts`; `tests/unit/services/signMessage-interop.test.ts` passes on sphere-sdk 0.19.2).
+>
+> Where the current truth lives: the gateway contract is `docs/API.md` in `unicitynetwork/aggregator-subscription`; the exact request shapes are in `src/services/subscriptionApi.ts`; the checks the wallet runs on a challenge before signing are in `src/services/sgwChallenge.ts`; the SGW base URL and the runtime `SUBSCRIPTION_ENABLED` flag are in `src/config/subscription.ts`, `src/config/runtimeConfig.ts` and `deploy/runtime-config.sh`.
+
 **Audience:** the backend developer (and their coding agent) building the subscription gateway (SGW = `aggregator-subscription`), plus anyone continuing the Sphere-side work.
 **Status date:** 2026-07-03
-**Sphere branch:** `feat/subscription-key-migration` (in `unicity-agentsphere`), tip includes all work below.
-**This file is self-contained** — you can act on the API contract in §3–§4 without the Sphere repo. Deeper detail lives in the Sphere design spec: `docs/superpowers/specs/2026-07-02-subscription-key-migration-design.md` and the three plans in `docs/superpowers/plans/`.
+**Sphere branch:** `feat/subscription-key-migration` in `unicity-sphere/sphere` (merged as PR #414 on 2026-07-09; branch deleted).
+**Originally self-contained:** when written, the SGW developer could act on the API contract in §3–§4 without the Sphere repo. Today only §4 and the corrected challenge format in §3.1 still hold (see the banner above). Deeper detail of the original design lives in the Sphere design spec, also historical: `docs/superpowers/specs/2026-07-02-subscription-key-migration-design.md` and the three plans in `docs/superpowers/plans/`.
 
 ---
 
@@ -12,7 +16,7 @@
 Replace the single static aggregator API key (`AGGREGATOR_API_KEY`, baked into the Sphere build) with a **per-wallet subscription key** issued by the SGW. The SGW is the reverse proxy that gates the Unicity aggregator's write path (`certification_request`, i.e. every L3 token send/mint) by `X-API-Key` + a subscription plan (rate limits: `requestsPerSecond`, `requestsPerDay`, 30-day validity).
 
 Two repos, two owners:
-- **`unicity-agentsphere`** (React wallet, frontend) — **DONE** on this branch, behind feature flags, with a mock layer so the UI runs without a live backend.
+- **`unicity-sphere/sphere`** (React wallet, frontend) — **DONE** on this branch, behind feature flags, with a mock layer so the UI runs without a live backend.
 - **`aggregator-subscription`** (SGW, Java/Jetty backend) — **TO DO**: implement the 4 new endpoints in §3 to the exact shapes the Sphere client already expects.
 
 ## 2. Confirmed product decisions
@@ -26,7 +30,9 @@ Two repos, two owners:
 
 ## 3. API contract the SGW must implement
 
-Base URL is configured in Sphere as `VITE_SUBSCRIPTION_API_URL`. All money fields are **decimal strings** (never JSON numbers). Timestamps are ISO-8601. CORS must allow `X-API-Key` (already in the SGW's default allow-list).
+> Superseded (see the banner at the top). The shipped contract is `docs/API.md` in `unicitynetwork/aggregator-subscription`. 3.1 is corrected below; in 3.2 the shipped `plan` is a string; 3.3 to 3.6 were replaced by `GET /api/utilization` and `/api/paymento/*`.
+
+Base URL: at the time, configured in Sphere as `VITE_SUBSCRIPTION_API_URL`. Today it is the SDK's `NETWORKS[SPHERE_NETWORK].aggregatorUrl`, and `VITE_SUBSCRIPTION_API_URL` is only a dev override (`src/config/subscription.ts`). Money fields were then all **decimal strings** (never JSON numbers); `/api/paymento/plans` now sends `priceCents` as a JSON number. Timestamps are ISO-8601. CORS must allow `X-API-Key` (already in the SGW's default allow-list).
 
 Legend: **NEW** = Sphere depends on it, does not exist yet in `docs/API.md`. **EXISTS** = already documented/implemented.
 
@@ -44,14 +50,12 @@ Start identity-bound auth. Unauthenticated.
     used_at    TIMESTAMPTZ             -- NULL = not yet consumed
   );
   ```
-- The `challenge` string should bind network + pubkey + nonce + expiry (anti-replay, anti-cross-network). Example content:
+- The `challenge` string binds network + pubkey + nonce + issue and expiry times (anti-replay, anti-cross-network). *Corrected after the fact: the multi-line `key=value` example first written here is a format the wallet rejects ("payload must be single-line"), so a gateway issuing it would fail every sign-in.* The challenge is the prefix `unicity:sgw:auth:v1`, a newline, then a JSON object on ONE line:
   ```
   unicity:sgw:auth:v1
-  network=testnet2
-  pubkey=<pubkey>
-  nonce=<nonce>
-  expiresAt=<ISO-8601>
+  {"network":"testnet2","pubkey":"<pubkey>","nonce":"<nonce>","issuedAt":"<ISO-8601>","expiresAt":"<ISO-8601>"}
   ```
+  The wallet checks it before signing (`src/services/sgwChallenge.ts`) and refuses anything else: all five fields must be non-empty strings; `network` must equal the wallet's network id and `pubkey` the pubkey sent to `/auth/challenge` (both case-insensitive); `nonce` must equal the `nonce` in the same response; both timestamps must parse as dates, and `expiresAt` must be later than `issuedAt` and no more than 60 minutes after it. It then signs the string verbatim, never re-serialized.
 - Add a cron job to delete expired `auth_challenges` rows.
 
 ### 3.2 `POST /auth/verify` — NEW
@@ -64,7 +68,7 @@ Verify signature, then **get-or-create** the identity's free-plan key. Unauthent
     "plan": { "planId": 0, "name": "free", "requestsPerSecond": 2, "requestsPerDay": 500, "price": "0" },
     "created": true }
   ```
-  - `plan` MUST be an **object** (Sphere renders plan capabilities from it), not a string. Shape = the `PricingPlanInfo` used by `/api/payment/plans` (`planId`, `name`, `requestsPerSecond`, `requestsPerDay`, `price`).
+  - *Superseded: the shipped gateway returns `plan` as a name string (e.g. `"free"`) and the wallet reads it as one (`ProvisionResult` in `src/services/subscriptionApi.ts`). The original requirement follows.* `plan` MUST be an **object** (Sphere renders plan capabilities from it), not a string. Shape = the `PricingPlanInfo` used by `/api/payment/plans` (`planId`, `name`, `requestsPerSecond`, `requestsPerDay`, `price`).
   - `created` = `true` for a brand-new key, `false` when an existing key was recovered.
 - This one endpoint serves BOTH create and restore (idempotent). It requires binding key↔identity in the DB (e.g. add a `pubkey` column to `api_keys`, or a join table).
 - **Precondition:** a **free/default plan** must exist and be assignable so the returned key is immediately usable for `certification_request` (a plan-less key 401s).
@@ -146,9 +150,13 @@ signature   = 1f585fe41581eac97482be88d6eb1c904db3697c3ec9ef51a4fe89d91762f90a1d
 recoverPubkey(message, signature) MUST == pubkey
 ```
 
-## 5. How Sphere consumes each endpoint (client behavior)
+The golden-vector message above is valid only as a `signMessage` test vector, not as a challenge the wallet would accept (see the corrected format in §3.1).
 
-All in `unicity-agentsphere/src/services/subscriptionApi.ts` (the single client) — these are the exact requests the SGW will receive:
+## 5. How Sphere consumed each endpoint as of 2026-07-03 (superseded)
+
+> Today the endpoints are different, and so is the one function that kept its role. `provisionOrRecoverKey` still posts `{pubkey}` to `/auth/challenge` and `{nonce, signature}` to `/auth/verify`, but it now validates the challenge before signing (`src/services/sgwChallenge.ts`), by default signs with the wallet's index-0 address key rather than the active identity (`scope: 'address'` signs with the active one), and onboarding is no longer its only caller. `getPlans`, `getUsage` and `createCheckout` were removed; `getStorePlans`, `getUtilization` and `createStoreCheckout` call `GET /api/paymento/plans`, `GET /api/utilization` and `POST /api/paymento/checkout` instead. `getKeyInfo` now calls `GET /api/paymento/key-info`. The current requests are in `src/services/subscriptionApi.ts`.
+
+All in `src/services/subscriptionApi.ts` of `unicity-sphere/sphere` (the single client); these were the exact requests the SGW would receive at the time:
 - `provisionOrRecoverKey(sphere)` → `POST /auth/challenge {pubkey}` → `sphere.signMessage(challenge)` → `POST /auth/verify {nonce, signature}`. Called once at onboarding finalize (create + restore).
 - `getPlans()` → `GET /api/payment/plans`. Called only when the upgrade modal is open AND the feature flag is on.
 - `getKeyInfo(apiKey)` → `GET /api/payment/key/{apiKey}` with `X-API-Key`. Settings screen + post-checkout polling.
@@ -157,7 +165,9 @@ All in `unicity-agentsphere/src/services/subscriptionApi.ts` (the single client)
 
 Non-2xx responses throw; the app degrades gracefully (onboarding falls back to the env key if provisioning fails — see §7).
 
-## 6. Current status
+## 6. Status as of 2026-07-03 (superseded)
+
+> Shipped to `main` via PR #414 on 2026-07-09. On the SGW side, `/auth/challenge`, `/auth/verify`, the seeded `free` plan and the `auth_challenges` table were built, but usage and checkout shipped as `GET /api/utilization` and `/api/paymento/*` instead of the routes in 3.5 and 3.6 (see `docs/API.md` in `unicitynetwork/aggregator-subscription`). The Phase 4 pre-send quota gate in 6.3 shipped via #404 (`src/sdk/quotaGate.ts`). Today `checkSendQuota()` runs inside the `useTransfer` mutation before the send, not in the modals' `handleSend`, and `SendModal`, `SendIntentModal` and `SendWholeTokenModal` show the block.
 
 ### 6.1 Sphere side — DONE (this branch, behind flags)
 Implemented via 15 TDD tasks across 3 phases, each reviewed (spec + quality); a final whole-branch review + fixes; SDK aligned to 0.11.0; build + 90/90 tests + lint all green.
@@ -184,7 +194,10 @@ Implemented via 15 TDD tasks across 3 phases, each reviewed (spec + quality); a 
 - **O5** — dApp-connect/SDK-internal send paths bypass the app-level gate (out of scope for v1).
 - **O6** — key rotation/revocation UX (expired/revoked key → 401 → re-provision).
 
-## 7. Decisions & gotchas already baked in (don't re-litigate)
+## 7. Decisions & gotchas as of 2026-07-03 (superseded)
+
+> Today: `SUBSCRIPTION_ENABLED` is a runtime flag (container env, served through `window.__SPHERE_RUNTIME_CONFIG__`; exactly `true` = on; the build-time `VITE_SUBSCRIPTION_ENABLED` is used only when the container sets none; `src/config/runtimeConfig.ts`, `deploy/runtime-config.sh`), and `.env.example` marks it required on mainnet. The two oracle-key modes are mutually exclusive (`src/sdk/oracleKey.ts`): with subscriptions on, the static aggregator key is ignored, not a fallback. The sphere-sdk pin is 0.19.2 (`package.json`). `VITE_SUBSCRIPTION_MOCK` is still a build-time, dev-only switch.
+
 - **Feature flags:** `VITE_SUBSCRIPTION_ENABLED` gates ALL new behavior; when off (the default) the app is byte-for-byte the pre-feature behavior (oracle uses `VITE_AGGREGATOR_API_KEY`). `VITE_SUBSCRIPTION_MOCK` makes the client return canned data (no network).
 - **Env key stays** as the fallback until Phase 5. The per-wallet key is **persisted at onboarding and becomes the active oracle key on the next SDK `initialize()`** (documented Phase-1 tradeoff; env key covers sends meanwhile).
 - **Upgrade keeps the same `apiKey`** (only the plan changes) — Sphere invalidates its subscription queries and does NOT re-provision.
@@ -192,9 +205,9 @@ Implemented via 15 TDD tasks across 3 phases, each reviewed (spec + quality); a 
 - **SDK pinned to 0.11.0** (`node_modules` was stale at `0.9.0-dev.0`, which broke `npm run build` repo-wide; realigning fixed it). The `signMessage` scheme is unchanged at 0.11.0.
 - **`npx tsc --noEmit` is a no-op in this repo** (root `tsconfig.json` is a solution file with `files: []`). Real type-check = `npm run build` (`tsc -b`) or `npx tsc -p tsconfig.app.json --noEmit`.
 
-## 8. Run & test the Sphere UI without a backend (mock mode)
+## 8. Run & test the Sphere UI without a backend (mock mode, as of 2026-07-03)
 ```bash
-cd unicity-agentsphere
+cd sphere
 VITE_SUBSCRIPTION_ENABLED=true VITE_SUBSCRIPTION_MOCK=true npm run dev -- --port 5199 --strictPort
 ```
 Then: create a wallet → the **"Your plan is ready"** capabilities screen → Settings → **Subscription** (plan + usage bars: mock shows 497/500/day to exercise the near-limit state) → **Upgrade plan** → pick "basic" → mock success. Restore the same mnemonic → **"Subscription restored"**. With the flags off, none of this appears (flag-off invariant).
@@ -202,7 +215,7 @@ Then: create a wallet → the **"Your plan is ready"** capabilities screen → S
 Verification commands: `npm run build` (tsc + vite), `npm run test:run` (90 tests), `npm run lint`.
 
 ## 9. Where everything lives
-- **Sphere design spec:** `docs/superpowers/specs/2026-07-02-subscription-key-migration-design.md`
-- **Sphere plans (TDD, task-by-task):** `docs/superpowers/plans/2026-07-02-subscription-key-migration-phase{1,2-settings,3-upgrade}.md`
+- **Sphere design spec (historical, superseded):** `docs/superpowers/specs/2026-07-02-subscription-key-migration-design.md`
+- **Sphere plans (TDD, task-by-task; historical, do not execute):** `docs/superpowers/plans/2026-07-02-subscription-key-migration-phase{1,2-settings,3-upgrade}.md`
 - **Sphere client (the real request shapes):** `src/services/subscriptionApi.ts` (+ `.mock.ts`)
 - **SGW backend:** `../aggregator-subscription/` — start at `docs/API.md`, `src/main/java/org/unicitylabs/proxy/PaymentHandler.java`, `service/PaymentService.java`, `service/ApiKeyService.java`, `src/main/resources/db/migration/`.
