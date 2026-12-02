@@ -78,6 +78,12 @@
 #   PAID_PLANS_ENABLED     legacy, deployment-wide. Still honoured for MAINNET
 #                          when _MAINNET is unset, so the build can ship before
 #                          the env is renamed. Never covers test networks.
+#   SEO_NOINDEX            keep this deployment out of search results (EXACTLY
+#                          'true'): staging, which serves the same pages as
+#                          production. Writes a Disallow-all robots.txt over the
+#                          baked one, sends X-Robots-Tag: noindex on every
+#                          response, and every route says noindex in the app.
+#                          UNSET on production (docs/SEO.md).
 #
 # The SGW base URL is NOT part of this contract: the SGW is the aggregator
 # gateway, so the app derives it from the SDK's per-network config (see
@@ -202,7 +208,7 @@ fi
 # so catch near-miss spellings ('TRUE', '1', 'yes') an operator would expect
 # to work — for BOTH flags; PAID_PLANS_ENABLED's flip is the one-shot mainnet
 # switch where a silent no-op costs the most.
-for flag in SUBSCRIPTION_ENABLED PAID_PLANS_ENABLED PAID_PLANS_ENABLED_TESTNET PAID_PLANS_ENABLED_MAINNET MAINNET_ROLLOUT_ENABLED; do
+for flag in SUBSCRIPTION_ENABLED PAID_PLANS_ENABLED PAID_PLANS_ENABLED_TESTNET PAID_PLANS_ENABLED_MAINNET MAINNET_ROLLOUT_ENABLED SEO_NOINDEX; do
   eval "fv=\${$flag-}"
   case "$fv" in
     '' | true | false | 0) ;;
@@ -259,7 +265,7 @@ cr=$(printf '\r')
 for v in SUBSCRIPTION_ENABLED PAID_PLANS_ENABLED PAID_PLANS_ENABLED_TESTNET PAID_PLANS_ENABLED_MAINNET MAINNET_ROLLOUT_ENABLED \
          WALLET_API_URL_TESTNET2 WALLET_API_URL_MAINNET \
          REQUIRE_WALLET_API DEFAULT_NETWORK BRIDGE_RETURN_SERVICE_URL_SEPOLIA_USDC \
-         BRIDGE_RETURN_FEE_RECIPIENT_SEPOLIA_USDC WALLETCONNECT_PROJECT_ID; do
+         BRIDGE_RETURN_FEE_RECIPIENT_SEPOLIA_USDC WALLETCONNECT_PROJECT_ID SEO_NOINDEX; do
   eval "val=\${$v-}"
   case "$val" in
     *"$nl"* | *"$cr"*)
@@ -283,10 +289,31 @@ window.__SPHERE_RUNTIME_CONFIG__ = {
   "DEFAULT_NETWORK": "$(json_escape "${DEFAULT_NETWORK-}")",
   "BRIDGE_RETURN_SERVICE_URL_SEPOLIA_USDC": "$(json_escape "${BRIDGE_RETURN_SERVICE_URL_SEPOLIA_USDC-}")",
   "BRIDGE_RETURN_FEE_RECIPIENT_SEPOLIA_USDC": "$(json_escape "${BRIDGE_RETURN_FEE_RECIPIENT_SEPOLIA_USDC-}")",
-  "WALLETCONNECT_PROJECT_ID": "$(json_escape "${WALLETCONNECT_PROJECT_ID-}")"
+  "WALLETCONNECT_PROJECT_ID": "$(json_escape "${WALLETCONNECT_PROJECT_ID-}")",
+  "SEO_NOINDEX": "$(json_escape "${SEO_NOINDEX-}")"
 };
 EOF
 log "wrote $WEBROOT/runtime-config.js"
+
+# ── Search indexing (SEO_NOINDEX) ────────────────────────────────────────────
+# The baked robots.txt (public/robots.txt) is production's: crawl allowed, with a
+# sitemap. Staging serves the same pages from the same image, so it opts out here:
+# a Disallow-all robots.txt now, and an X-Robots-Tag header in the security headers
+# below. The app reads the same key from runtime-config.js and marks every route
+# noindex (src/config/seo.ts). Exactly 'true', like every flag in this file.
+if [ "${SEO_NOINDEX-}" = true ]; then
+  seo_noindex=1
+  cat > "$WEBROOT/robots.txt" <<'ROBOTS_EOF'
+# Generated at container start by sphere-runtime-config (SEO_NOINDEX=true).
+# This deployment is not for search engines. Production: https://sphere.unicity.network
+User-agent: *
+Disallow: /
+ROBOTS_EOF
+  log "SEO_NOINDEX: wrote a Disallow-all robots.txt; X-Robots-Tag noindex follows"
+else
+  seo_noindex=0
+  log "search indexing allowed (SEO_NOINDEX is not 'true'): serving the baked robots.txt"
+fi
 
 # ── Announce the capability set ──────────────────────────────────────────────
 # Offering fewer networks is legitimate (a testnet deployment need not serve
@@ -412,6 +439,10 @@ add_header X-Frame-Options "DENY" always;
 add_header X-Content-Type-Options "nosniff" always;
 add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 EOF
+  if [ "$seo_noindex" = 1 ]; then
+    # Every response, not only documents: images and the sitemap stay out of an index too.
+    echo 'add_header X-Robots-Tag "noindex, nofollow" always;' >> "$HEADERS_CONF"
+  fi
   log "wrote $HEADERS_CONF ($CSP_HEADER)"
 else
   log "WARNING: $(dirname "$HEADERS_CONF") not writable — keeping the baked policy with .invalid placeholders"
