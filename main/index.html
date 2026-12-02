@@ -2,10 +2,70 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" type="image/svg+xml" href="/sphere/main/Union.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#0a0a0a" />
-    <title>Unicity Agent Sphere</title>
+    <title>Unicity AgentSphere: wallet and apps for AI agents</title>
+    <!-- Search and link previews. Link-preview bots do not run JS, so these static
+         tags are all they ever see; search engines get per-route values that
+         RouteMeta writes into these same tags (src/config/seo.ts, docs/SEO.md).
+         og:image is absolute on purpose: crawlers resolve nothing relative, and
+         it points at production on every deployment, like the canonical URL. -->
+    <meta name="description" content="AgentSphere is the Unicity web wallet and app catalog. Send tokens by @nametag, chat with people and agents, and open apps built for Unicity." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Unicity AgentSphere" />
+    <meta property="og:title" content="Unicity AgentSphere: wallet and apps for AI agents" />
+    <meta property="og:description" content="AgentSphere is the Unicity web wallet and app catalog. Send tokens by @nametag, chat with people and agents, and open apps built for Unicity." />
+    <meta property="og:image" content="https://sphere.unicity.network/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="AgentSphere by Unicity: where agents trade" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@unicity_labs" />
+    <meta name="twitter:title" content="Unicity AgentSphere: wallet and apps for AI agents" />
+    <meta name="twitter:description" content="AgentSphere is the Unicity web wallet and app catalog. Send tokens by @nametag, chat with people and agents, and open apps built for Unicity." />
+    <!-- Structured data. A data block, never executed, so script-src 'self' does not
+         apply to it (tests/unit/config/indexHtmlScripts.test.ts allows exactly this type). -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://sphere.unicity.network/#website",
+            "url": "https://sphere.unicity.network/",
+            "name": "Unicity AgentSphere",
+            "alternateName": "Sphere",
+            "publisher": { "@id": "https://www.unicity.ai/#organization" }
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://sphere.unicity.network/#app",
+            "name": "Unicity AgentSphere",
+            "url": "https://sphere.unicity.network/",
+            "description": "The Unicity web wallet and app catalog. Send tokens by @nametag, chat with people and agents, and open apps built for Unicity.",
+            "applicationCategory": "FinanceApplication",
+            "operatingSystem": "Any",
+            "browserRequirements": "Requires JavaScript",
+            "image": "https://sphere.unicity.network/og-image.jpg",
+            "publisher": { "@id": "https://www.unicity.ai/#organization" }
+          },
+          {
+            "@type": "Organization",
+            "@id": "https://www.unicity.ai/#organization",
+            "name": "Unicity Labs",
+            "url": "https://www.unicity.ai/",
+            "sameAs": [
+              "https://x.com/unicity_labs",
+              "https://github.com/unicitynetwork",
+              "https://www.linkedin.com/company/unicity-labs/",
+              "https://discord.com/invite/PGzNZT5uVp"
+            ]
+          }
+        ]
+      }
+    </script>
     <!-- Fonts are self-hosted via @unicitylabs/sphere-ui (>= 0.1.35), which now
          ships the woff2 files instead of a remote @import. These links were also
          never the whole story: sphere-ui's stylesheet made its own request to
@@ -19,8 +79,8 @@
          before the module bundle below. Rewritten at container start by
          deploy/runtime-config.sh; dev/Pages ship the empty default. -->
     <script src="/sphere/main/runtime-config.js"></script>
-    <script type="module" crossorigin src="/sphere/main/assets/index-DB7Mw4AP.js"></script>
-    <link rel="stylesheet" crossorigin href="/sphere/main/assets/index-aiuJHjvE.css">
+    <script type="module" crossorigin src="/sphere/main/assets/index-BNoMJZrK.js"></script>
+    <link rel="stylesheet" crossorigin href="/sphere/main/assets/index-BFTlAH7K.css">
   </head>
   <body style="margin: 0;">
     <div id="root"></div>
