@@ -103,6 +103,14 @@ export interface SphereRuntimeConfig {
    * wrote the config.
    */
   WALLETCONNECT_PROJECT_ID?: string;
+  /**
+   * Keep this whole deployment out of search results (exactly 'true'): staging,
+   * since it serves the same pages as production. Here rather than on a sed
+   * placeholder because it decides which robots meta every route gets. Production
+   * leaves it unset. deploy/runtime-config.sh also swaps robots.txt and adds an
+   * X-Robots-Tag header when it is set (src/config/seo.ts, docs/SEO.md).
+   */
+  SEO_NOINDEX?: string;
 }
 
 /** The container-supplied config, or undefined (SSR / not yet written). */
