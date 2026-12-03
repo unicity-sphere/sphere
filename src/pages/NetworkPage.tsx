@@ -7,7 +7,7 @@ import type { NetworkType } from '@unicitylabs/sphere-sdk';
 import { SPHERE_NETWORK, SUPPORTED_NETWORKS } from '../config/network';
 import { useNetworkStatus } from '../modules/network-status/useNetworkStatus';
 import { createGatewayClient } from '../modules/network-status/gatewayClient';
-import { canonicalNetwork, parseBlockLink, withNetwork, writeBlockLink, type BlockLink, type BlockLinkState } from '../modules/network-status/blockLink';
+import { canonicalNetwork, parseBlockLink, withNetwork, writeBlockLink, writeFindLink, type BlockLink, type BlockLinkState } from '../modules/network-status/blockLink';
 import type { NetworkSnapshot, Verdict } from '../modules/network-status/roundStore';
 import type { FeedSource } from '../modules/network-status/types';
 import { formatAge, formatInteger } from '../modules/network-status/format';
@@ -18,6 +18,9 @@ import { ShardsPanel } from '../components/network/ShardsPanel';
 import { SessionCharts } from '../components/network/SessionCharts';
 import { RoundsTable } from '../components/network/RoundsTable';
 import { useNetworkPalette, usePrefersReducedMotion, type NetworkPalette } from '../components/network/palette';
+import { CommitmentFinder } from '../components/network/CommitmentFinder';
+import { InspectorNotice } from '../components/network/InspectorNotice';
+import { NetworkSearch } from '../components/network/NetworkSearch';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 
 // The inspector carries the SDK's verification code: loaded when a block is first opened, never with the page.
@@ -43,10 +46,12 @@ function shortLabel(id: NetworkType): string {
   return id === 'mainnet' ? 'Mainnet' : 'Testnet';
 }
 
-/** What the page does with the block inspector: open a block, step to another, close it. */
+/** What the page does with the block inspector: open a block or a commitment, step to another, close it. */
 interface Inspector {
   readonly state: BlockLinkState;
   open(shardId: string, index: number): void;
+  /** Opens the commitment of `stateId`, once its block is found. */
+  find(stateId: string): void;
   hrefFor(shardId: string, index: number): string;
   navigate(link: BlockLink): void;
   close(): void;
@@ -61,8 +66,8 @@ export function NetworkPage() {
     options.map((o) => o.id),
     SPHERE_NETWORK,
   );
-  // An open block link decides the network: its block number means nothing on any other.
-  const requested = block.kind === 'open' ? block.link.network : canonicalNetwork(params.get('network'));
+  // An open block link decides the network: its block number means nothing on any other. So does a commitment link.
+  const requested = block.kind === 'open' ? block.link.network : block.kind === 'find' ? block.network : canonicalNetwork(params.get('network'));
   const network = options.find((o) => o.id === requested)?.id ?? SPHERE_NETWORK;
   const gatewayUrl = NETWORKS[network].aggregatorUrl;
   // Opened from this page: closing goes back one entry, so Back after closing leaves the page as it was.
@@ -76,6 +81,10 @@ export function NetworkPage() {
     open: (shardId, index) => {
       openedHere.current = true;
       setParams(writeBlockLink(params, { network, shardId, index }));
+    },
+    find: (stateId) => {
+      openedHere.current = true;
+      setParams(writeFindLink(params, network, stateId));
     },
     hrefFor: (shardId, index) => `?${writeBlockLink(params, { network, shardId, index })}`,
     navigate: (link) => setParams(writeBlockLink(params, link), { replace: true }),
@@ -107,6 +116,7 @@ function NetworkView(props: {
   const palette = useNetworkPalette();
   const reducedMotion = usePrefersReducedMotion();
   const latest = snapshot.columns.at(-1);
+  const newestIndex = snapshot.shards.reduce<number | null>((max, s) => (s.latestIndex !== null && (max === null || s.latestIndex > max) ? s.latestIndex : max), null);
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-neutral-900 dark:text-white px-4 sm:px-0 pb-10 max-w-7xl mx-auto">
@@ -119,6 +129,7 @@ function NetworkView(props: {
         gatewayUrl={gatewayUrl}
         palette={palette}
         reducedMotion={reducedMotion}
+        search={<NetworkSearch client={client} newestIndex={newestIndex} hrefFor={inspector.hrefFor} onOpenBlock={inspector.open} onFindState={inspector.find} />}
       />
 
       <section className="mt-6">
@@ -173,48 +184,28 @@ function NetworkView(props: {
         // The root boundary in main.tsx wraps the whole app: without this one, a throw inside the
         // inspector (or its chunk failing to load) would replace the wallet with the error page.
         <Sentry.ErrorBoundary
-          key={openLink ? `${openLink.network}/${openLink.shardId}/${openLink.index}` : 'invalid'}
+          key={openLink ? `${openLink.network}/${openLink.shardId}/${openLink.index}` : inspector.state.kind === 'find' ? `find/${inspector.state.stateId}` : 'invalid'}
           handled
           beforeCapture={(scope) => scope.setTag('source', 'block-inspector')}
           fallback={<InspectorNotice text="This block could not be shown." onClose={inspector.close} />}
         >
-          <Suspense fallback={<InspectorNotice text="Opening block…" onClose={inspector.close} />}>
-            <BlockModal
-              state={inspector.state}
-              client={client}
-              shardIds={snapshot.shards.map((s) => s.shardId)}
-              newestIndex={openLink ? (snapshot.shards.find((s) => s.shardId === openLink.shardId)?.latestIndex ?? null) : null}
-              onNavigate={inspector.navigate}
-              onClose={inspector.close}
-            />
-          </Suspense>
+          {inspector.state.kind === 'find' ? (
+            <CommitmentFinder client={client} network={network} stateId={inspector.state.stateId} onFound={inspector.navigate} onClose={inspector.close} />
+          ) : (
+            <Suspense fallback={<InspectorNotice text="Opening block…" onClose={inspector.close} />}>
+              <BlockModal
+                state={inspector.state}
+                client={client}
+                shardIds={snapshot.shards.map((s) => s.shardId)}
+                newestIndex={openLink ? (snapshot.shards.find((s) => s.shardId === openLink.shardId)?.latestIndex ?? null) : null}
+                onNavigate={inspector.navigate}
+                onClose={inspector.close}
+              />
+            </Suspense>
+          )}
         </Sentry.ErrorBoundary>
       )}
     </motion.div>
-  );
-}
-
-/** Stands in for the inspector while it loads, or after it failed: always closable. */
-function InspectorNotice({ text, onClose }: { text: string; onClose: () => void }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/55 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Block"
-        className="relative flex items-center gap-4 rounded-2xl border border-neutral-200 dark:border-white/[0.09] bg-white dark:bg-neutral-950 px-5 py-4 text-sm text-neutral-800 dark:text-white/80 shadow-2xl"
-      >
-        <span>{text}</span>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-lg border border-neutral-300 dark:border-white/15 px-3 py-1 text-xs font-medium hover:bg-neutral-100 dark:hover:bg-white/10 transition-colors"
-        >
-          Close
-        </button>
-      </div>
-    </div>
   );
 }
 
@@ -234,8 +225,9 @@ function Hero(props: {
   gatewayUrl: string;
   palette: NetworkPalette;
   reducedMotion: boolean;
+  search: React.ReactNode;
 }) {
-  const { snapshot, network, options, onSelect, source, gatewayUrl, palette, reducedMotion } = props;
+  const { snapshot, network, options, onSelect, source, gatewayUrl, palette, reducedMotion, search } = props;
   const { verdict, metrics, reasons, feedError } = snapshot;
   const color = verdict === 'live' ? palette.good : verdict === 'degraded' ? palette.warn : verdict === 'down' ? palette.bad : palette.inkMuted;
   const host = hostOf(gatewayUrl);
@@ -243,7 +235,8 @@ function Hero(props: {
   return (
     <header className="pt-2 sm:pt-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs font-mono uppercase tracking-widest text-orange-500 dark:text-brand-orange">Sphere / Network</p>
+        <p className="mr-auto text-xs font-mono uppercase tracking-widest text-orange-500 dark:text-brand-orange">Sphere / Network</p>
+        {search}
         {options.length > 1 && (
           <div role="radiogroup" aria-label="Network" className="inline-flex rounded-full border border-neutral-200 dark:border-white/10 bg-white/70 dark:bg-black/40 p-0.5 text-xs">
             {options.map((o) => (

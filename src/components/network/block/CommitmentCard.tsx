@@ -25,10 +25,21 @@ interface ProofResult {
  * One commitment of a block. Collapsed it names the state and transaction;
  * expanded it shows every field the block reports and, fetched on first expand,
  * the commitment's inclusion proof, verified against the trust base.
+ *
+ * The commitment a link names (`focused`) starts expanded, scrolled into view
+ * and outlined.
  */
-export function CommitmentCard(props: { position: number; record: AggregatorRecord; blockIndex: number; network: NetworkType; client: GatewayClient }) {
-  const { position, record, blockIndex, network, client } = props;
-  const [open, setOpen] = useState(false);
+export function CommitmentCard(props: {
+  position: number;
+  record: AggregatorRecord;
+  blockIndex: number;
+  network: NetworkType;
+  client: GatewayClient;
+  focused?: boolean;
+}) {
+  const { position, record, blockIndex, network, client, focused = false } = props;
+  const [open, setOpen] = useState(focused);
+  const item = useRef<HTMLLIElement>(null);
   const [attempt, setAttempt] = useState(0);
   const [proof, setProof] = useState<{ attempt: number; result: ProofResult } | null>(null);
   const started = useRef<number | null>(null);
@@ -64,10 +75,23 @@ export function CommitmentCard(props: { position: number; record: AggregatorReco
     };
   }, [open, attempt, client, network, record, blockIndex]);
 
+  useEffect(() => {
+    if (!focused) return;
+    // Named after it mounted (a link to another commitment of the same block): open it now.
+    setOpen(true);
+    // jsdom has no scrollIntoView.
+    item.current?.scrollIntoView?.({ block: 'start' });
+  }, [focused]);
+
   const result = proof && proof.attempt === attempt ? proof.result : null;
 
   return (
-    <li className="rounded-xl border border-neutral-200 dark:border-white/[0.08] bg-white dark:bg-white/[0.02] overflow-hidden">
+    <li
+      ref={item}
+      className={`rounded-xl border bg-white dark:bg-white/[0.02] overflow-hidden ${
+        focused ? 'border-orange-400 ring-1 ring-orange-400/60 dark:border-brand-orange/70 dark:ring-brand-orange/40' : 'border-neutral-200 dark:border-white/[0.08]'
+      }`}
+    >
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}

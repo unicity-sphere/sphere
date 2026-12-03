@@ -2,6 +2,7 @@ import { UnicityCertificate } from '@unicitylabs/state-transition-sdk/lib/api/bf
 import { UnicitySealHashMatchesWithRootHashRule } from '@unicitylabs/state-transition-sdk/lib/api/bft/verification/rule/UnicitySealHashMatchesWithRootHashRule.js';
 import { VerificationStatus } from '@unicitylabs/state-transition-sdk/lib/verification/VerificationStatus.js';
 import { hexToBytes } from '../certificate';
+import { messageOf } from '../errors';
 import type { BlockDetail } from '../types';
 import { toHex } from './path';
 import type { VerifyContext } from './trustBase';
@@ -151,6 +152,4 @@ export function sameHex(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
 }
 
-export function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
+export { messageOf };

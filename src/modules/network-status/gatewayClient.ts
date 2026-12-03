@@ -40,6 +40,21 @@ export interface NetworkStatusPayload {
   }[];
 }
 
+/** What the aggregator says of a state that may have no proof yet (aggregator-go `ProofStatus`). */
+export type StateStatus = 'included' | 'pending' | 'expired' | 'unknown';
+
+/**
+ * `get_inclusion_proof.v2` with `includeStatus`: the state's status and, for an
+ * included state, the block whose records list it (aggregator-go#277). Both are
+ * unauthenticated hints: the block is confirmed by reading its records.
+ */
+export interface RecordLookup {
+  /** `null` when the gateway did not say, or said something this page does not know. */
+  readonly status: StateStatus | null;
+  /** `null` when the gateway named no block: the state is not included, or the aggregator predates the field. */
+  readonly block: number | null;
+}
+
 export interface GatewayClient {
   readonly baseUrl: string;
   getShards(signal?: AbortSignal): Promise<string[]>;
@@ -52,6 +67,7 @@ export interface GatewayClient {
   getBlockRecords(shardId: string, index: number, signal?: AbortSignal): Promise<AggregatorRecord[]>;
   /** `get_inclusion_proof.v2`: hex CBOR `[blockNumber, InclusionProof | non-inclusion]`, answered against the latest root. */
   getInclusionProof(stateId: string, signal?: AbortSignal): Promise<string>;
+  getRecordBlock(stateId: string, signal?: AbortSignal): Promise<RecordLookup>;
 }
 
 export function createGatewayClient(baseUrl: string, fetchImpl: typeof fetch = (...a) => fetch(...a)): GatewayClient {
@@ -150,6 +166,11 @@ export function createGatewayClient(baseUrl: string, fetchImpl: typeof fetch = (
       return hex;
     },
 
+    async getRecordBlock(stateId, signal) {
+      const answer = await rpc('get_inclusion_proof.v2', { stateId, includeStatus: true }, signal);
+      return parseRecordLookup(answer?.result);
+    },
+
     async getNetworkStatus(recent, signal) {
       const answer = await request(`/network/status?recent=${Math.max(0, Math.floor(recent))}`, { method: 'GET' }, signal);
       if (answer.status === 404) return null;
@@ -181,6 +202,24 @@ function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
       },
     );
   });
+}
+
+const STATE_STATUSES: readonly StateStatus[] = ['included', 'pending', 'expired', 'unknown'];
+
+/**
+ * The `includeStatus` answer: `{proof, status, recordBlockNumber?}`. A gateway
+ * whose aggregator ignores the parameter answers the bare hex proof, which says
+ * nothing of either. The block number is a decimal string, as `get_block_records`
+ * takes it; anything else names no block.
+ */
+export function parseRecordLookup(result: unknown): RecordLookup {
+  if (typeof result === 'string') return { status: null, block: null };
+  if (!result || typeof result !== 'object') throw new GatewayError('malformed', 'get_inclusion_proof.v2: not a proof answer');
+  const value = result as { status?: unknown; recordBlockNumber?: unknown };
+  const status = STATE_STATUSES.find((s) => s === value.status) ?? null;
+  const raw = value.recordBlockNumber;
+  const block = typeof raw === 'string' && /^\d{1,16}$/.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : null;
+  return { status, block };
 }
 
 /** `/config/shards`: v2 `bftShardPrefixes` or legacy numeric `shardIds`, both kept as strings. */
