@@ -81,6 +81,16 @@ describe('metaForLocation', () => {
     expect(metaForLocation('/', '', false).title).toBe(DEFAULT_TITLE);
   });
 
+  it('indexes the network status page, and folds its block and commitment links into one canonical URL', () => {
+    for (const search of ['', '?network=testnet2&shard=011&block=9073358', '?network=testnet2&commitment=730ff9c816674315474cb75631a1883c7ee4f789c963cbb37493d54fca776e06']) {
+      expect(metaForLocation('/network', search, false), search).toEqual(expect.objectContaining({
+        title: 'Network status | Unicity AgentSphere',
+        index: true,
+        canonical: `${SITE_ORIGIN}/network`,
+      }));
+    }
+  });
+
   it('keeps wallet internals, the Connect popup and the desktop out of search', () => {
     for (const path of ['/connect', '/home', '/agents/dm', '/agents/custom']) {
       const meta = metaForLocation(path, '', false);

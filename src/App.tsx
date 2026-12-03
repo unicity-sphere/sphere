@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import { DashboardLayout } from './components/layout/DashboardLayout';
 import { IntroPage } from './pages/IntroPage';
@@ -9,25 +9,10 @@ import { DesktopShell } from './components/desktop/DesktopShell';
 import { useSphereEvents } from './sdk';
 import { trackPageView } from './services/telemetry';
 import { AnnouncementsUIProvider } from './contexts';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 import { metaForLocation } from './config/seo';
 import { usePageMeta } from './hooks/usePageMeta';
 import { NotFoundPage } from './pages/NotFoundPage';
-
-// Retry wrapper: auto-reload page once on chunk load failure (stale deployment)
-function lazyWithRetry(importFn: () => Promise<{ default: React.ComponentType }>) {
-  return lazy(() =>
-    importFn().catch((error) => {
-      const key = 'chunk_reload';
-      if (!sessionStorage.getItem(key)) {
-        sessionStorage.setItem(key, '1');
-        window.location.reload();
-        return new Promise(() => {});
-      }
-      sessionStorage.removeItem(key);
-      throw error;
-    })
-  );
-}
 
 // Lazy-load non-core pages to reduce main bundle size
 const DevelopersPage = lazyWithRetry(() => import('./pages/DevelopersPage').then(m => ({ default: m.DevelopersPage })));
@@ -37,6 +22,7 @@ const AgentsPage = lazyWithRetry(() => import('./pages/AgentsPage').then(m => ({
 const AboutPage = lazyWithRetry(() => import('./pages/AboutPage').then(m => ({ default: m.AboutPage })));
 const ExplorePage = lazyWithRetry(() => import('./pages/ExplorePage').then(m => ({ default: m.ExplorePage })));
 const ProjectPage = lazyWithRetry(() => import('./pages/ProjectPage').then(m => ({ default: m.ProjectPage })));
+const NetworkPage = lazyWithRetry(() => import('./pages/NetworkPage').then(m => ({ default: m.NetworkPage })));
 
 function LazyFallback() {
   return (
@@ -65,6 +51,7 @@ export function AppRoutes() {
         <Route path="/about" element={<Suspense fallback={<LazyFallback />}><AboutPage /></Suspense>} />
         <Route path="/explore" element={<Suspense fallback={<LazyFallback />}><ExplorePage /></Suspense>} />
         <Route path="/apps/:slug" element={<Suspense fallback={<LazyFallback />}><ProjectPage /></Suspense>} />
+        <Route path="/network" element={<Suspense fallback={<LazyFallback />}><NetworkPage /></Suspense>} />
         {/* Unknown paths used to render nothing at all: a blank page with no way back,
             served by nginx with 200. RouteMeta marks it noindex (src/config/seo.ts). */}
         <Route path="*" element={<NotFoundPage />} />

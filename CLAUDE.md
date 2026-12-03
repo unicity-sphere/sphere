@@ -63,6 +63,7 @@ CI (`.github/workflows/ci.yml`, Node 20) runs `npm ci`, then lint, `typecheck:te
 /about               AboutPage (lazy)
 /explore             ExplorePage (lazy, app marketplace)
 /apps/:slug          ProjectPage (lazy, app detail)
+/network             NetworkPage (lazy, live network status from the public gateway; src/modules/network-status/)
 ```
 
 `/home` and `/agents/:agentId` are nested in one `DesktopShell` route, so open iframe tabs stay mounted when navigating between them (#455). Lazy pages use `lazyWithRetry`, which reloads the page once when a chunk fails to load (stale deployment).

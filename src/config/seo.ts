@@ -137,6 +137,13 @@ export const ROUTES: readonly RouteEntry[] = [
     description: 'An app, standalone project or chat agent listed in the AgentSphere catalog on the Unicity network.',
     index: true,
   },
+  {
+    // Block and commitment links (?shard=&block=, ?commitment=) are the same page: one canonical, no query.
+    pattern: '/network',
+    title: `Network status${SUFFIX}`,
+    description: 'Live status of the Unicity network, read from its public gateway. Open any block or commitment and verify its certificate and proof in your browser.',
+    index: true,
+  },
 ];
 
 export const NOT_FOUND: Omit<RouteEntry, 'pattern'> = {
