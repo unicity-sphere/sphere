@@ -19,7 +19,8 @@ Rules the code follows:
   routes. Titles stay within 60 characters and descriptions within 155, with no
   em-dashes and none of the banned brand words (also tested).
 - **Indexed:** `/`, `/explore`, `/apps/:slug`, `/about`, `/developers`, `/developers/docs`,
-  `/markets`, `/explore-agents`. **Not indexed:** `/connect` (the dApp popup), `/home`
+  `/markets`, `/explore-agents`, `/network` (one canonical for all its block and commitment
+  links). **Not indexed:** `/connect` (the dApp popup), `/home`
   (per-user desktop), `/agents/*` (messages and framed third-party sites),
   `/apps/:slug?preview=true` (unpublished drafts), and any unknown path.
 - **Canonical URLs always point at production** (`https://sphere.unicity.network`),
