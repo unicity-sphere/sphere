@@ -221,6 +221,12 @@ jobs:
           # every branch push would report errors/replays against the shared
           # free-tier quota (5k errors, 50 replays per month).
           VITE_SENTRY_DSN: ''
+          # Previews stay out of search results. They serve the same pages as
+          # production, and a public preview URL is easy to link by accident. Pages
+          # cannot send X-Robots-Tag and has no robots.txt of ours, so the build puts
+          # a robots meta into index.html and the app marks every route noindex
+          # (vite.config.ts, src/config/seo.ts, docs/SEO.md).
+          VITE_SEO_NOINDEX: 'true'
 
       # A branch deleted mid-build has ALREADY had its preview removed by the
       # cleanup job, and that job will not run again. Publishing now — or worse,
@@ -408,6 +414,7 @@ jobs:
           <html lang="en">
           <head>
             <meta charset="UTF-8">
+            <meta name="robots" content="noindex, nofollow">
             <meta http-equiv="refresh" content="0; url=/sphere/main/">
             <title>Redirecting...</title>
             <script>window.location.href = '/sphere/main/';</script>
@@ -425,7 +432,7 @@ jobs:
           cat > redirect/404.html << 'SPA_EOF'
           <!DOCTYPE html>
           <html>
-          <head><meta charset="UTF-8"></head>
+          <head><meta charset="UTF-8"><meta name="robots" content="noindex, nofollow"></head>
           <body>
             <script>
               var path = window.location.pathname;

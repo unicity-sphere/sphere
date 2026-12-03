@@ -1,4 +1,4 @@
-import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { ArrowLeft, ExternalLink, Users, Target, Trophy, Globe, Check, Download, X, ChevronDown, ChevronLeft, ChevronRight, Star, Flag, MessageCircle } from 'lucide-react';
@@ -18,6 +18,11 @@ import { isHttpsUrl } from '../utils/isHttpsUrl';
 import { isStandalone, isChatAgent, hasQuestSurface, supportsQuests, PROJECT_TYPES } from '../utils/isStandalone';
 import { copyToClipboard } from '../utils/copyToClipboard';
 import { truncateId, stripDirectScheme } from '../utils/identifiers';
+import { isNotFound } from '../services/marketplaceApi';
+import { useMaintenanceStatus } from '../hooks/useMaintenanceStatus';
+import { MaintenanceScreen } from '../components/MaintenanceScreen';
+import { metaForLocation, projectMeta, NOT_FOUND } from '../config/seo';
+import { usePageMeta } from '../hooks/usePageMeta';
 
 // ── Helpers ──────────────────────────────────────────────────────────
 type MediaItem = { type: string; url: string; caption?: string };
@@ -228,7 +233,22 @@ export function ProjectPage() {
   const { sphere } = useSphereContext();
   const { openTab } = useDesktopState();
   const { isInstalled, toggle } = useInstalledProjects();
-  const { data: project, isLoading } = useProject(slug ?? '', isPreview || undefined);
+  const { data: project, error: projectError } = useProject(slug ?? '', isPreview || undefined);
+  const { data: maintenance } = useMaintenanceStatus();
+  const location = useLocation();
+  // Only an API 404 is "not found". The query is DISABLED until the maintenance
+  // status has answered (useMarketplaceEnabled), and a disabled query is neither
+  // loading nor errored: keying "not found" on `!project` showed it on every cold
+  // load and through maintenance, and a crawler would have read it as the page.
+  const notFound = isNotFound(projectError);
+  const routeMeta = metaForLocation(location.pathname, location.search);
+  usePageMeta(
+    project
+      ? { ...routeMeta, ...projectMeta(project) }
+      : notFound
+        ? { ...routeMeta, title: NOT_FOUND.title, description: NOT_FOUND.description, index: false, canonical: null }
+        : null,
+  );
   const installed = slug ? isInstalled(slug) : false;
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const myAddress = sphere?.identity?.directAddress ?? null;
@@ -289,7 +309,11 @@ export function ProjectPage() {
     navigate(`/agents/custom?url=${encodeURIComponent(project.appUrl)}`);
   };
 
-  if (isLoading) {
+  if (maintenance?.enabled) {
+    return <MaintenanceScreen message={maintenance.message} />;
+  }
+
+  if (!project && !projectError) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="w-8 h-8 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" />
@@ -300,7 +324,9 @@ export function ProjectPage() {
   if (!project) {
     return (
       <div className="text-center py-20">
-        <p className="text-neutral-400 dark:text-white/35">Project not found</p>
+        <p className="text-neutral-400 dark:text-white/35">
+          {notFound ? 'Project not found' : 'This project could not be loaded. Try again later.'}
+        </p>
         <Link to="/explore" className="text-orange-500 dark:text-brand-orange text-sm mt-2 inline-block hover:underline">Back to Explore</Link>
       </div>
     );
@@ -326,7 +352,7 @@ export function ProjectPage() {
       {/* Preview mode banner */}
       {isPreview && (
         <div className="mx-4 sm:mx-6 mt-2 mb-2 px-4 py-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-500 text-sm font-medium text-center">
-          Preview Mode — this is how your project will appear in the marketplace
+          Preview mode: this is how your project will appear in the marketplace.
         </div>
       )}
       {/* Banner — ratio pinned so the crop is identical on every screen. A fixed
@@ -453,7 +479,9 @@ export function ProjectPage() {
             )}
           <div className="flex gap-2 shrink-0 flex-wrap">
             {project.type === PROJECT_TYPES.SKILL ? (
-              /* Skill: Install to Astrid */
+              /* Skill: save it to the user's installed list. This only records
+                 the slug (localStorage + sphere-api installed apps); nothing
+                 here reaches an Astrid runtime, so the label must not say so. */
               <button
                 onClick={() => slug && toggle(slug)}
                 className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-sm transition-all cursor-pointer ${
@@ -462,7 +490,7 @@ export function ProjectPage() {
                     : 'bg-violet-500 hover:bg-violet-600 text-white shadow-lg shadow-violet-500/20'
                 }`}
               >
-                {installed ? <><Check className="w-4 h-4" /> Installed</> : <><Download className="w-4 h-4" /> Install to Astrid</>}
+                {installed ? <><Check className="w-4 h-4" /> Saved</> : <><Download className="w-4 h-4" /> Save skill</>}
               </button>
             ) : isStandalone(project) ? (
               /* Standalone: Add to Desktop, then the repository link in place

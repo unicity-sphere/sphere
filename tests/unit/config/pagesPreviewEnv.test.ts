@@ -62,3 +62,17 @@ describe('the Pages preview offers bridge-out, as staging does', () => {
     expect(envValue('VITE_BRIDGE_RETURN_SERVICE_URL_SEPOLIA_USDC')).toMatch(/^https:\/\/\S+$/);
   });
 });
+
+describe('the Pages preview stays out of search results', () => {
+  it('builds with VITE_SEO_NOINDEX (gate: robots meta in index.html and on every route)', () => {
+    // Pages can send no X-Robots-Tag and has no robots.txt of ours, so this flag is
+    // the only thing between a public preview URL and a duplicate of production in
+    // search results (vite.config.ts transformIndexHtml, src/config/seo.ts).
+    expect(envValue('VITE_SEO_NOINDEX')).toBe('true');
+  });
+
+  it('marks both redirect stubs at /sphere/ noindex', () => {
+    const stubs = workflow.match(/<meta name="robots" content="noindex, nofollow">/g) ?? [];
+    expect(stubs.length).toBeGreaterThanOrEqual(2);
+  });
+});

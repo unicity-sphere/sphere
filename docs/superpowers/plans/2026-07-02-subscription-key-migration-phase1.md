@@ -1,6 +1,6 @@
 # Subscription-Key Migration — Phase 1 Implementation Plan (Key Lifecycle)
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **Historical plan, do not execute.** Implemented in PR #414 (merged 2026-07-09), since superseded: the gateway contract moved to `GET /api/utilization` and `/api/paymento/*`, and several symbols this plan creates (`getPlans`, `getUsage`, `createCheckout`, `useSubscription`, `useSubscriptionUsage`) were later removed from `src`. The unchecked boxes below were never ticked; they do not mean the work is outstanding. Current truth: `src/services/subscriptionApi.ts` and `docs/API.md` in `unicitynetwork/aggregator-subscription`.
 
 **Goal:** Give each wallet a per-wallet aggregator API key from the SGW subscription service — provisioned at creation and recovered at restore via identity-bound challenge/verify — wired into the SDK oracle so token sends use it, all behind a feature flag with the static env key as fallback.
 

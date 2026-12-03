@@ -99,9 +99,24 @@ async function marketplaceFetch(url: string): Promise<Response> {
   return res;
 }
 
+/** A non-2xx answer from the marketplace API, with its HTTP status. */
+export class MarketplaceApiError extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super(`Marketplace API error: ${status}`);
+    this.name = 'MarketplaceApiError';
+    this.status = status;
+  }
+}
+
+/** The API said the thing does not exist, as opposed to failing to answer. */
+export function isNotFound(error: unknown): boolean {
+  return error instanceof MarketplaceApiError && error.status === 404;
+}
+
 async function get<T>(path: string): Promise<T> {
   const res = await marketplaceFetch(`${API_BASE}/api/marketplace${path}`);
-  if (!res.ok) throw new Error(`Marketplace API error: ${res.status}`);
+  if (!res.ok) throw new MarketplaceApiError(res.status);
   return res.json();
 }
 

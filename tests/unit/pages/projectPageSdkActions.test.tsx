@@ -16,6 +16,11 @@ vi.mock('../../../src/hooks/useMarketplace', () => ({
   useProjectQuests:   () => ({ data: [] }),
   useProjectMetrics:  () => ({ data: undefined }),
 }));
+// ProjectPage shows the maintenance screen while sphere-api is under maintenance;
+// these suites render the normal page.
+vi.mock('../../../src/hooks/useMaintenanceStatus', () => ({
+  useMaintenanceStatus: () => ({ data: { enabled: false, message: null, updatedAt: null } }),
+}));
 vi.mock('../../../src/hooks/useDesktopState', () => ({
   useDesktopState: () => ({ openTab }),
 }));

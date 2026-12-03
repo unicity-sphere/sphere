@@ -2,14 +2,17 @@
 
 A wallet module is an optional feature the wallet discovers at build time and
 that can be removed by deleting one folder. The core knows the *contract*, not
-the modules: nothing outside `src/modules/<name>/` imports a module, and a
-test (`tests/unit/modules/isolation.test.ts`) keeps it that way.
+the modules: nothing outside `src/modules/<name>/` imports a module, and
+`tests/unit/modules/isolation.test.ts` enforces it for the bridge module (a new
+module should add its own folder and packages to that test).
 
 ```
 src/modules/
-├── types.ts          the contract (WalletModule, WalletModuleAction, CoinPresentation)
-├── registry.ts       import.meta.glob('./*/module.ts') + the three lookups the core calls
-└── bridge/           one module: bridging external assets in
+├── types.ts          the contract (WalletModule, WalletModuleAction, CoinPresentation, TokenHold)
+├── registry.ts       import.meta.glob('./*/module.ts') + the lookups the core calls
+│                     (moduleTokenPlugins, describeCoin, moduleAssetView,
+│                      moduleTokenView, moduleTokenHold, moduleActions)
+└── bridge/           one module: bridging external assets in and out
     ├── module.ts     default export: the WalletModule
     ├── assets/       one folder per bridgeable asset (its own plugin seam, see below)
     └── …
@@ -20,7 +23,8 @@ src/modules/
 | Hook | Where the core uses it |
 |---|---|
 | `tokenPlugins()` | `SphereProvider` passes them to every `Sphere.init({ plugins })`, so the SDK verifies the module's token types (a bridged token is checked against its source-chain lock). |
-| `describeCoin(coinId)` | `L3WalletView` asks it for every asset and token row: a coin the token registry does not list can still get a symbol, a name, decimals and a badge. `TransactionHistoryModal` asks it for every MINT row: when the presentation has a `sourceChain` (the bridge module sets it; a `badge` alone does not count), that mint is a bridge-in, shown as "Bridged in" from that chain instead of "Received". |
+| `describeCoin(coinId)` | `useAssets` and `useTokens` pass every asset and token the token registry does not define through `moduleAssetView` / `moduleTokenView` (`src/modules/registry.ts`), so such a coin still gets a symbol, a name, decimals and, for an asset without a price, the module's reference price (an unverified one gets the symbol and decimals only). `L3WalletView` adds the presentation's badge to asset rows. `TransactionHistoryModal` asks it for every MINT row: when the presentation has a `sourceChain` (the bridge module sets it; a `badge` alone does not count), that mint is a bridge-in, shown as "Bridged in" from that chain instead of "Received". |
+| `tokenHold(token, ctx)` | Asked before a token may be sent: `refuseHeldSources` (`src/sdk/holdGate.ts`) refuses a send, or a payment-request payment, that could spend a held token (a whole-token send of it, or any amount of its coin while one of the coin's verified tokens is held), and `useTokenHolds` shows the hold on the token's row in `L3WalletView`. A returned reason (the bridge module's is e.g. "Settling on Ethereum, about 3 min left" while the source-chain lock is not final) is the refusal's wording, and the refusal lasts until the module stops holding the token. |
 | `actions` | `ModuleActions` renders one button per action under the built-in Top Up / Swap / Send, and mounts the action's `Screen` (a `WalletScreen`, like the built-in modals). `isAvailable(network)` hides an action where it makes no sense. |
 
 Adding a module: create `src/modules/<name>/module.ts` with a default export.
@@ -71,19 +75,25 @@ deposit flow (`bridgeIn.ts`) work on `BridgeAsset` alone and name no chain:
 - **`networks`**: which Unicity networks the asset may be bridged into (a
   testnet vault serves test networks only).
 
-The screen walks direction → network → asset → form and shows every step even
-with a single option, so what is supported is visible rather than implied.
+The screen walks direction, then asset and network (one list), then the form,
+and shows every step even with a single option, so what is supported is
+visible rather than implied.
 Bridging in ends with an amount and the wallet that signs the deposit;
 bridging out ends with the tokens to burn (each whole) and the destination
 address. The first step lists what is in flight: deposits signed but not yet
 minted, with Resume, and burns waiting for their release, with the return
 service's status for each.
 
-`assets/tron-usdt/` is the one asset today (USDT on Tron Nile, via
-`@unicitylabs/bridge-plugin`). A second Tron asset is another
-manifest in that file; a second chain family is another folder implementing
-the same interfaces from its own plugin package. A provider whose manifest
-fails its integrity pin is logged and skipped; the wallet starts without it.
+Two asset folders exist, both built on `@unicitylabs/bridge-plugin`.
+`assets/evm-usdc/` is the live one: USDC on Ethereum Sepolia, offered on test
+networks only, with bridge-out where the deployment names a return service.
+`assets/tron-usdt/` (USDT on Tron Nile) is paused: its manifest carries a
+`disabledReason` (Tron cannot run the proof verification within its CPU limit),
+so `bridgeAssetsFor()` leaves it out and it is not offered, though its tokens
+still display. A further asset on a supported family is another manifest; a new
+family is another folder implementing the same interfaces. A provider whose
+manifest fails its integrity pin is logged and skipped; the wallet starts
+without it.
 
 ### Money-safety rules the flow keeps
 
@@ -142,12 +152,14 @@ fails its integrity pin is logged and skipped; the wallet starts without it.
 
 ### Development links
 
-While the SDK's token-plugin seam and the bridge are developed together,
-`package.json` points `@unicitylabs/sphere-sdk`, `@unicitylabs/bridge-core` and
-`@unicitylabs/bridge-plugin` at sibling checkouts (`file:`). They
-revert to published versions before merge; `tests/unit/dependency-hygiene.test.ts`
-carries the tripwire. `vite.config.ts` dedupes `@unicitylabs/state-transition-sdk`
-so the linked packages and the SDK share one runtime copy.
+`package.json` pins published versions: `@unicitylabs/sphere-sdk` 0.19.2,
+`@unicitylabs/bridge-core` 0.2.0, `@unicitylabs/bridge-plugin` 0.2.0. To
+develop the SDK's token-plugin seam and the bridge together, point them at
+sibling checkouts (`file:`) on a branch only, and revert before merge.
+`tests/unit/dependency-hygiene.test.ts` fails only if a bridge package stays
+linked once the SDK is back on a published version; it does not catch all three
+left linked. `vite.config.ts` dedupes `@unicitylabs/state-transition-sdk` so
+linked packages and the SDK share one runtime copy.
 
 Each deployment has a return service of its own, which refuses any other
 deployment's burns (`config_hash_mismatch`). The wallet learns it from the

@@ -1,6 +1,6 @@
 # Subscription-Key Migration — Phase 3 Plan (Upgrade Modal + Checkout Redirect UI)
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans. Steps use checkbox (`- [ ]`) syntax.
+> **Historical plan, do not execute.** Implemented in PR #414 (merged 2026-07-09), since superseded: checkout moved to `/api/paymento/checkout` and `/api/paymento/order-status`, and this plan's `pollForPlan` util was later removed from `src`. The unchecked boxes below were never ticked; they do not mean the work is outstanding. Current truth: `src/services/subscriptionApi.ts` and `docs/API.md` in `unicitynetwork/aggregator-subscription`.
 
 **Goal:** A global "Upgrade" modal (openable from anywhere — Settings and the send-flow gate) showing plan cards; selecting a plan calls SGW `/checkout`, opens the returned external `paymentUrl` in a new tab, then polls until the plan activates and shows success.
 

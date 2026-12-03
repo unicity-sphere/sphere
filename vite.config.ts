@@ -56,10 +56,11 @@ export default defineConfig(({ mode }) => {
     },
   };
 
-  // Subscription gateway (SGW): /api/paymento/* (the Paymento store endpoints)
-  // sends no CORS headers, so the wallet reaches it through this same-origin
-  // proxy in dev/preview (set VITE_SUBSCRIPTION_API_URL=/sgw, the default).
-  // Target is the aggregator-subscription repo's local docker-compose stack.
+  // Subscription gateway (SGW): only for a LOCAL SGW stack. Set
+  // VITE_SUBSCRIPTION_API_URL=/sgw to reach it through this same-origin proxy.
+  // Unset (the default), the wallet calls the network's own gateway directly,
+  // which serves CORS. Target is the aggregator-subscription repo's local
+  // docker-compose stack.
   const sgwProxy = {
     '/sgw': {
       target: env.SGW_PROXY_TARGET || 'http://127.0.0.1:8080',
@@ -98,6 +99,16 @@ export default defineConfig(({ mode }) => {
             }
             next();
           });
+        },
+        // A build that must stay out of search (the GitHub Pages branch previews set
+        // VITE_SEO_NOINDEX) says so in the HTML itself: Pages cannot send an
+        // X-Robots-Tag header, and its robots.txt lives at the github.io root, outside
+        // this repo. The app also marks every route noindex at runtime
+        // (src/config/seo.ts); this covers crawlers that do not run JS.
+        transformIndexHtml(html) {
+          if (env.VITE_SEO_NOINDEX !== 'true') return html;
+          // After the charset declaration, which has to stay the first thing in <head>.
+          return html.replace(/<meta charset="[^"]*"\s*\/?>/i, '$&\n    <meta name="robots" content="noindex, nofollow" />');
         },
         closeBundle() {
           // Move index.html from dist/src/ to dist/ after build

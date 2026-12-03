@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { Github, Linkedin, Key, Zap, MessageSquare, type LucideIcon } from 'lucide-react';
 import { DiscordIcon, XIcon } from '../components/icons/SocialIcons';
 import { copyToClipboard } from '../utils/copyToClipboard';
+import { DEV_PORTAL_URL } from '../config/devPortal';
 
 type ApiKey = 'init' | 'payments' | 'communication';
 
@@ -41,17 +42,25 @@ export function DevelopersPage() {
       Icon: Key,
       title: 'Initialization',
       tagline: 'Your key is your identity.',
-      description: 'Provider-based architecture. Your BIP39 mnemonic IS your identity. Auto-creates or loads existing wallets.',
-      code: `const { sphere } = await Sphere.init({ ...providers, mnemonic: '...' });`,
+      description: 'Your BIP39 mnemonic is your identity. Pick a network (mainnet or testnet2), add the wallet API, and Sphere loads or creates the wallet.',
+      code: `const { sphere } = await Sphere.init({ ...providers, network: 'testnet2', autoGenerate: true });`,
       fullExample: `import { Sphere } from '@unicitylabs/sphere-sdk';
 import { createBrowserProviders } from '@unicitylabs/sphere-sdk/impl/browser';
+import { createWalletApiProviders } from '@unicitylabs/sphere-sdk/impl/shared/wallet-api';
 
-// Create providers for your target network
-const providers = createBrowserProviders({ network: 'testnet' });
+const NETWORK = 'testnet2'; // 'mainnet' | 'testnet2'
+
+const base = createBrowserProviders({ network: NETWORK });
+
+const providers = createWalletApiProviders(base, {
+  baseUrl: import.meta.env.VITE_WALLET_API_URL,
+  network: NETWORK,
+});
 
 // Auto-load existing wallet or create new one
 const { sphere, created, generatedMnemonic } = await Sphere.init({
   ...providers,
+  network: NETWORK,
   autoGenerate: true, // generate mnemonic if no wallet exists
 });
 
@@ -66,12 +75,12 @@ console.log('Ready:', sphere.isReady);`,
     payments: {
       Icon: Zap,
       title: 'Payments',
-      tagline: 'Instant. Off-chain. P2P.',
-      description: 'Send tokens to anyone via @nametag or public key. Instant P2P settlement on Layer 3.',
+      tagline: 'Fast. Final in about 1 second.',
+      description: 'Send tokens to anyone by @nametag or public key. Settlement is final in about 1 second, delivered through the Unicity wallet API.',
       code: `await sphere.payments.send({ recipient: '@merchant', amount: '100', coinId });`,
       fullExample: `// Send tokens (use @nametag or chain pubkey)
 await sphere.payments.send({
-  coinId: '0x...',         // token type ID
+  coinId,                  // the 64-hex id, never a symbol or '0x…'
   amount: '100000000',     // in smallest units
   recipient: '@merchant',  // @nametag or chain pubkey
   memo: 'Order #123',
@@ -85,7 +94,7 @@ assets.forEach(a => console.log(\`\${a.symbol}: \${a.totalAmount}\`));
 sphere.on('transfer:incoming', (transfer) => {
   console.log('Received tokens:', transfer.tokens);
 });`,
-      features: ['Instant settlement', 'Off-chain tokens', 'Payment requests', 'Nametag support']
+      features: ['1 second finality', 'Wallet API delivery', 'Payment requests', 'Nametag support']
     },
     communication: {
       Icon: MessageSquare,
@@ -109,6 +118,9 @@ conversations.forEach((messages, peer) => {
 
 // Broadcast to a topic
 await sphere.communications.broadcast('New listing available!', ['marketplace']);
+
+// Subscribe to the topics you want
+sphere.communications.subscribeToBroadcasts(['marketplace']);
 
 // Listen for broadcasts
 sphere.communications.onBroadcast((msg) => {
@@ -161,9 +173,14 @@ sphere.communications.onBroadcast((msg) => {
             transition={{ delay: 0.2 }}
             className="flex gap-4 justify-center flex-wrap"
           >
-            <button className="bg-orange-500 dark:bg-brand-orange hover:bg-orange-600 dark:hover:bg-brand-orange-dark text-white px-6 py-3 rounded-xl font-semibold transition shadow-lg shadow-orange-500/25">
+            <a
+              href={DEV_PORTAL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="bg-orange-500 dark:bg-brand-orange hover:bg-orange-600 dark:hover:bg-brand-orange-dark text-white px-6 py-3 rounded-xl font-semibold transition shadow-lg shadow-orange-500/25"
+            >
               Start Building
-            </button>
+            </a>
             <Link to="/developers/docs" className="border border-neutral-300 dark:border-white/10 text-neutral-700 dark:text-white/75 px-6 py-3 rounded-xl font-medium hover:border-orange-500/40 dark:hover:border-orange-500/40 transition">
               Read Docs
             </Link>
@@ -220,7 +237,7 @@ sphere.communications.onBroadcast((msg) => {
             {/* One-liner code */}
             <div className="p-4 sm:p-6 border-b border-neutral-200 dark:border-white/8">
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs text-neutral-400 dark:text-white/35 font-mono uppercase tracking-wider">The entire integration</span>
+                <span className="text-xs text-neutral-400 dark:text-white/35 font-mono uppercase tracking-wider">Core call</span>
                 <button
                   onClick={() => handleCopy(apis[activeApi].code, 'oneliner')}
                   className="text-xs text-neutral-400 dark:text-white/35 hover:text-neutral-600 dark:hover:text-white/75 transition"
@@ -271,8 +288,8 @@ sphere.communications.onBroadcast((msg) => {
             <div className="bg-orange-500/8 dark:bg-brand-orange-dim rounded-2xl border border-orange-500/30 dark:border-brand-orange/30 p-6 sm:p-8">
               <h3 className="text-base font-semibold mb-6 text-orange-600 dark:text-orange-400 font-mono uppercase tracking-wider">Sphere SDK</h3>
               <ul className="space-y-4">
-                <li className="flex items-center gap-3 text-neutral-700 dark:text-white/75"><span className="text-orange-500">✓</span> Private key IS identity</li>
-                <li className="flex items-center gap-3 text-neutral-700 dark:text-white/75"><span className="text-orange-500">✓</span> Included (off-chain)</li>
+                <li className="flex items-center gap-3 text-neutral-700 dark:text-white/75"><span className="text-orange-500">✓</span> A gateway API key per network</li>
+                <li className="flex items-center gap-3 text-neutral-700 dark:text-white/75"><span className="text-orange-500">✓</span> No gas to estimate</li>
                 <li className="flex items-center gap-3 text-neutral-700 dark:text-white/75"><span className="text-orange-500">✓</span> Unified Unicity ID</li>
                 <li className="flex items-center gap-3 text-neutral-700 dark:text-white/75"><span className="text-orange-500">✓</span> Just call <code className="text-amber-600 dark:text-amber-400 text-sm">payments.send()</code></li>
                 <li className="flex items-center gap-3 text-neutral-700 dark:text-white/75"><span className="text-orange-500">✓</span> Built-in P2P messaging</li>
@@ -289,15 +306,23 @@ sphere.communications.onBroadcast((msg) => {
           <h2 className="text-3xl sm:text-4xl font-bold mb-4">Ready to Build?</h2>
           <p className="text-neutral-500 dark:text-white/55 mb-10 leading-relaxed">Install the SDK and ship a marketplace this week.</p>
 
-          <div className="rounded-xl border border-neutral-200 dark:border-white/8 overflow-hidden mb-8 text-left">
+          <div className="rounded-xl border border-neutral-200 dark:border-white/8 overflow-hidden mb-4 text-left">
             <div className="flex items-center px-4 sm:px-6 py-3 border-b border-neutral-200 dark:border-white/8">
               <span className="text-xs text-neutral-400 dark:text-white/35 font-mono">terminal</span>
             </div>
             <pre className="p-4 sm:p-6 font-mono text-sm overflow-x-auto">
               <code className="text-neutral-400 dark:text-white/35"># Install the SDK</code>{'\n'}
-              <code className="text-amber-600 dark:text-amber-400">npm install @unicitylabs/sphere-sdk</code>{'\n\n'}
-              <code className="text-neutral-400 dark:text-white/35"># Generate a mnemonic (your identity seed)</code>{'\n'}
-              <code className="text-amber-600 dark:text-amber-400">Sphere.generateMnemonic()</code>
+              <code className="text-amber-600 dark:text-amber-400">npm install @unicitylabs/sphere-sdk</code>
+            </pre>
+          </div>
+
+          <div className="rounded-xl border border-neutral-200 dark:border-white/8 overflow-hidden mb-8 text-left">
+            <div className="flex items-center px-4 sm:px-6 py-3 border-b border-neutral-200 dark:border-white/8">
+              <span className="text-xs text-neutral-400 dark:text-white/35 font-mono">app.ts</span>
+            </div>
+            <pre className="p-4 sm:p-6 font-mono text-sm overflow-x-auto">
+              <code className="text-neutral-400 dark:text-white/35">{'// Generate a mnemonic (your identity seed)'}</code>{'\n'}
+              <code className="text-amber-600 dark:text-amber-400">{'const mnemonic = Sphere.generateMnemonic(); // 12 words; keep it safe'}</code>
             </pre>
           </div>
 
@@ -309,7 +334,7 @@ sphere.communications.onBroadcast((msg) => {
               View Documentation
             </Link>
             <a
-              href="https://github.com/unicitynetwork/sphere-sdk"
+              href="https://github.com/unicity-sphere/sphere-sdk"
               target="_blank"
               rel="noopener noreferrer"
               className="border border-neutral-300 dark:border-white/10 text-neutral-700 dark:text-white/75 px-8 py-4 rounded-xl font-semibold text-base hover:border-orange-500/40 dark:hover:border-orange-500/40 transition"
