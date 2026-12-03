@@ -4,12 +4,15 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { NetworkPage } from '@/pages/NetworkPage';
 import { RoundStore } from '@/modules/network-status/roundStore';
 import { GatewayError, parseBlockDetail, type GatewayClient, type RecordLookup } from '@/modules/network-status/gatewayClient';
+import type { RoundSummary } from '@/modules/network-status/types';
 import emptyFixture from '../modules/network-status/fixtures/inspect_empty_block_testnet2.json';
 
 const calls: string[] = [];
 // A live testnet2 commitment: shard 011, block 9073358.
 const STATE = '730ff9c816674315474cb75631a1883c7ee4f789c963cbb37493d54fca776e06';
 const lookups: (() => RecordLookup)[] = [];
+// What `get_block` answers for the search; the live view's feed is mocked out below.
+let summaryOf: (shardId: string, index: number) => RoundSummary | null = () => null;
 
 // The canvas and the uPlot charts need browser APIs jsdom lacks; this suite is about the URL.
 vi.mock('@/components/network/BeatCanvas', () => ({ BeatCanvas: () => null }));
@@ -42,7 +45,10 @@ vi.mock('@/modules/network-status/gatewayClient', async (importOriginal) => {
     createGatewayClient: (baseUrl: string): GatewayClient => ({
       baseUrl,
       getShards: async () => ['000', '001', '010', '011', '100', '101', '110', '111'],
-      getBlock: async () => null,
+      getBlock: async (shardId, block) => {
+        calls.push(`summary:${shardId}:${block}`);
+        return typeof block === 'number' ? summaryOf(shardId, block) : null;
+      },
       getNetworkStatus: async () => null,
       getBlockDetail: async (shardId, index) => {
         calls.push(`block:${baseUrl}:${shardId}:${index}`);
@@ -188,6 +194,50 @@ describe('NetworkPage block links', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByTestId('location').textContent).toBe('?network=testnet2');
+  });
+
+  it('the search finds a state ID’s block and opens it on that commitment; closing returns to the page', async () => {
+    calls.length = 0;
+    lookups.splice(0, lookups.length, () => ({ status: 'included', block: 9073358 }));
+    renderAt('/network?network=testnet2');
+    fireEvent.click(screen.getByRole('button', { name: 'Search blocks and state IDs' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Block number or state ID' }), { target: { value: STATE } });
+    fireEvent.submit(screen.getByRole('search'));
+    expect(await screen.findByRole('heading', { name: /Shard 3 · Block #9,073,358/ })).toBeTruthy();
+    expect(screen.getByTestId('location').textContent).toBe(`?network=testnet2&shard=011&block=9073358&commitment=${STATE}`);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByTestId('location').textContent).toBe('?network=testnet2');
+  });
+
+  it('the search lists a block number’s shards; a pick opens that block, and the list is still there after closing it', async () => {
+    const root = document.createElement('div');
+    root.id = 'root';
+    document.body.appendChild(root);
+    summaryOf = (shardId, index) => ({ shardId, index, createdAt: Date.now() - 60_000, totalCommitments: shardId === '011' ? 2 : 0, rootHash: 'aa', empty: shardId !== '011', seal: null });
+    try {
+      calls.length = 0;
+      renderAt('/network?network=testnet2', root);
+      fireEvent.click(screen.getByRole('button', { name: 'Search blocks and state IDs' }));
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Block number or state ID' }), { target: { value: '9,073,358' } });
+      fireEvent.submit(screen.getByRole('search'));
+      expect(await screen.findByText('Block 9,073,358 is on all 8 shards')).toBeTruthy();
+      expect(calls.filter((c) => c.startsWith('summary:')).sort()).toEqual(['000', '001', '010', '011', '100', '101', '110', '111'].map((s) => `summary:${s}:9073358`));
+      const row = screen.getByRole('link', { name: /Shard 3\s*2 commitments/ });
+      expect(row.getAttribute('href')).toBe('?network=testnet2&shard=011&block=9073358');
+      fireEvent.click(row);
+      expect(await screen.findByRole('heading', { name: /Shard 3 · Block #9,073,358/ })).toBeTruthy();
+      expect(screen.getByTestId('location').textContent).toBe('?network=testnet2&shard=011&block=9073358');
+      const close = screen.getByRole('button', { name: 'Close' });
+      fireEvent.pointerDown(close);
+      fireEvent.click(close);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByTestId('location').textContent).toBe('?network=testnet2');
+      expect(screen.getByText('Block 9,073,358 is on all 8 shards')).toBeTruthy();
+    } finally {
+      summaryOf = () => null;
+      root.remove();
+    }
   });
 
   it('a page without a block link shows no inspector', () => {

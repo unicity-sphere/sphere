@@ -83,6 +83,14 @@ export function writeBlockLink(params: URLSearchParams, link: BlockLink | null):
   return next;
 }
 
+/** A copy of `params` that opens the commitment of `stateId` on `network`, before its block is known. */
+export function writeFindLink(params: URLSearchParams, network: NetworkType, stateId: string): URLSearchParams {
+  const next = writeBlockLink(params, null);
+  next.set('network', network);
+  next.set('commitment', stateId);
+  return next;
+}
+
 /**
  * A copy of `params` showing `network`. The open block, if any, is closed: its
  * number belongs to the network being left. The app's own network is the

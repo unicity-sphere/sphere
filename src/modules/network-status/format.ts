@@ -4,13 +4,15 @@ export function formatInteger(n: number | null | undefined): string {
   return n === null || n === undefined ? '—' : integer.format(n);
 }
 
-/** `0.4 s`, `12 s`, `3 min` — an age for humans. */
+/** `0.4 s`, `12 s`, `3 min`, `20 h`, `3 d` — an age for humans. */
 export function formatAge(ms: number | null): string {
   if (ms === null) return '—';
   if (ms < 1_000) return '<1 s';
   if (ms < 10_000) return `${Math.max(0, ms / 1000).toFixed(1)} s`;
   if (ms < 120_000) return `${Math.round(ms / 1000)} s`;
-  return `${Math.round(ms / 60_000)} min`;
+  if (ms < 7_200_000) return `${Math.round(ms / 60_000)} min`;
+  if (ms < 172_800_000) return `${Math.floor(ms / 3_600_000)} h`;
+  return `${Math.floor(ms / 86_400_000)} d`;
 }
 
 export function formatSeconds(ms: number | null, digits = 2): string {

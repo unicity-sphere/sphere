@@ -7,7 +7,7 @@ import type { NetworkType } from '@unicitylabs/sphere-sdk';
 import { SPHERE_NETWORK, SUPPORTED_NETWORKS } from '../config/network';
 import { useNetworkStatus } from '../modules/network-status/useNetworkStatus';
 import { createGatewayClient } from '../modules/network-status/gatewayClient';
-import { canonicalNetwork, parseBlockLink, withNetwork, writeBlockLink, type BlockLink, type BlockLinkState } from '../modules/network-status/blockLink';
+import { canonicalNetwork, parseBlockLink, withNetwork, writeBlockLink, writeFindLink, type BlockLink, type BlockLinkState } from '../modules/network-status/blockLink';
 import type { NetworkSnapshot, Verdict } from '../modules/network-status/roundStore';
 import type { FeedSource } from '../modules/network-status/types';
 import { formatAge, formatInteger } from '../modules/network-status/format';
@@ -20,6 +20,7 @@ import { RoundsTable } from '../components/network/RoundsTable';
 import { useNetworkPalette, usePrefersReducedMotion, type NetworkPalette } from '../components/network/palette';
 import { CommitmentFinder } from '../components/network/CommitmentFinder';
 import { InspectorNotice } from '../components/network/InspectorNotice';
+import { NetworkSearch } from '../components/network/NetworkSearch';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 
 // The inspector carries the SDK's verification code: loaded when a block is first opened, never with the page.
@@ -45,10 +46,12 @@ function shortLabel(id: NetworkType): string {
   return id === 'mainnet' ? 'Mainnet' : 'Testnet';
 }
 
-/** What the page does with the block inspector: open a block, step to another, close it. */
+/** What the page does with the block inspector: open a block or a commitment, step to another, close it. */
 interface Inspector {
   readonly state: BlockLinkState;
   open(shardId: string, index: number): void;
+  /** Opens the commitment of `stateId`, once its block is found. */
+  find(stateId: string): void;
   hrefFor(shardId: string, index: number): string;
   navigate(link: BlockLink): void;
   close(): void;
@@ -78,6 +81,10 @@ export function NetworkPage() {
     open: (shardId, index) => {
       openedHere.current = true;
       setParams(writeBlockLink(params, { network, shardId, index }));
+    },
+    find: (stateId) => {
+      openedHere.current = true;
+      setParams(writeFindLink(params, network, stateId));
     },
     hrefFor: (shardId, index) => `?${writeBlockLink(params, { network, shardId, index })}`,
     navigate: (link) => setParams(writeBlockLink(params, link), { replace: true }),
@@ -109,6 +116,7 @@ function NetworkView(props: {
   const palette = useNetworkPalette();
   const reducedMotion = usePrefersReducedMotion();
   const latest = snapshot.columns.at(-1);
+  const newestIndex = snapshot.shards.reduce<number | null>((max, s) => (s.latestIndex !== null && (max === null || s.latestIndex > max) ? s.latestIndex : max), null);
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-neutral-900 dark:text-white px-4 sm:px-0 pb-10 max-w-7xl mx-auto">
@@ -121,6 +129,7 @@ function NetworkView(props: {
         gatewayUrl={gatewayUrl}
         palette={palette}
         reducedMotion={reducedMotion}
+        search={<NetworkSearch client={client} newestIndex={newestIndex} hrefFor={inspector.hrefFor} onOpenBlock={inspector.open} onFindState={inspector.find} />}
       />
 
       <section className="mt-6">
@@ -216,8 +225,9 @@ function Hero(props: {
   gatewayUrl: string;
   palette: NetworkPalette;
   reducedMotion: boolean;
+  search: React.ReactNode;
 }) {
-  const { snapshot, network, options, onSelect, source, gatewayUrl, palette, reducedMotion } = props;
+  const { snapshot, network, options, onSelect, source, gatewayUrl, palette, reducedMotion, search } = props;
   const { verdict, metrics, reasons, feedError } = snapshot;
   const color = verdict === 'live' ? palette.good : verdict === 'degraded' ? palette.warn : verdict === 'down' ? palette.bad : palette.inkMuted;
   const host = hostOf(gatewayUrl);
@@ -225,7 +235,8 @@ function Hero(props: {
   return (
     <header className="pt-2 sm:pt-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs font-mono uppercase tracking-widest text-orange-500 dark:text-brand-orange">Sphere / Network</p>
+        <p className="mr-auto text-xs font-mono uppercase tracking-widest text-orange-500 dark:text-brand-orange">Sphere / Network</p>
+        {search}
         {options.length > 1 && (
           <div role="radiogroup" aria-label="Network" className="inline-flex rounded-full border border-neutral-200 dark:border-white/10 bg-white/70 dark:bg-black/40 p-0.5 text-xs">
             {options.map((o) => (
