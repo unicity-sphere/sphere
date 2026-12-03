@@ -87,7 +87,8 @@ describe('NetworkPage block links', () => {
     renderAt('/network?network=testnet2&shard=000&block=8464890');
     expect(await screen.findByRole('dialog')).toBeTruthy();
     expect(await screen.findByRole('heading', { name: /Shard 0 · Block #8,464,890/ })).toBeTruthy();
-    expect(calls).toEqual([expect.stringMatching(/testnet2\.unicity\.network.*:000:8464890$/)]);
+    // The heading is painted before the inspector's fetch effect runs: wait for the fetch, don't race it.
+    await vi.waitFor(() => expect(calls).toEqual([expect.stringMatching(/testnet2\.unicity\.network.*:000:8464890$/)]));
     void parseBlockDetail;
   });
 
