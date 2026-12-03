@@ -103,7 +103,8 @@ describe('NetworkPage block links', () => {
     renderAt('/network?network=testnet2&shard=000&block=8464890');
     expect(await screen.findByRole('dialog')).toBeTruthy();
     expect(await screen.findByRole('heading', { name: /Shard 0 · Block #8,464,890/ })).toBeTruthy();
-    expect(calls).toEqual([expect.stringMatching(/testnet2\.unicity\.network.*:000:8464890$/)]);
+    // The heading is painted before the inspector's fetch effect runs: wait for the fetch, don't race it.
+    await vi.waitFor(() => expect(calls).toEqual([expect.stringMatching(/testnet2\.unicity\.network.*:000:8464890$/)]));
     void parseBlockDetail;
   });
 
@@ -128,7 +129,7 @@ describe('NetworkPage block links', () => {
     renderAt(`/network?network=testnet2&commitment=${STATE}`);
     expect(await screen.findByRole('heading', { name: /Shard 3 · Block #9,073,358/ })).toBeTruthy();
     expect(screen.getByTestId('location').textContent).toBe(`?network=testnet2&shard=011&block=9073358&commitment=${STATE}`);
-    expect(calls).toEqual([expect.stringMatching(new RegExp(`testnet2\\.unicity\\.network.*:${STATE}$`)), expect.stringMatching(/:011:9073358$/)]);
+    await vi.waitFor(() => expect(calls).toEqual([expect.stringMatching(new RegExp(`testnet2\\.unicity\\.network.*:${STATE}$`)), expect.stringMatching(/:011:9073358$/)]));
   });
 
   it('says a state is not certified and opens no block', async () => {
